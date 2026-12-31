@@ -48,6 +48,7 @@ import com.google.android.material.transition.platform.MaterialContainerTransfor
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.presentation.reader.ChapterListDialog
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.ReaderContentOverlay
@@ -293,6 +294,17 @@ class ReaderActivity : BaseActivity() {
                     },
                 )
             }
+            is ReaderViewModel.Dialog.ChapterList -> {
+                ChapterListDialog(
+                    onDismissRequest = onDismissRequest,
+                    chapters = (state.dialog as ReaderViewModel.Dialog.ChapterList).chapters,
+                    currentChapter = state.currentChapter,
+                    onClickChapter = {
+                        onDismissRequest()
+                        loadSelectedChapter(it)
+                    },
+                )
+            }
             is ReaderViewModel.Dialog.Settings -> {
                 ReaderSettingsDialog(
                     onDismissRequest = onDismissRequest,
@@ -518,6 +530,7 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
             onClickSettings = viewModel::openSettingsDialog,
+            onClickChapterList = viewModel::openChapterListDialog,
         )
     }
 
@@ -681,6 +694,14 @@ class ReaderActivity : BaseActivity() {
     private fun loadPreviousChapter() {
         lifecycleScope.launch {
             viewModel.loadPreviousChapter()
+            moveToPageIndex(0)
+        }
+    }
+
+    private fun loadSelectedChapter(chapter: ReaderChapter) {
+        if (chapter == viewModel.state.value.currentChapter) return
+        lifecycleScope.launch {
+            viewModel.loadSelectedChapter(chapter)
             moveToPageIndex(0)
         }
     }

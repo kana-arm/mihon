@@ -940,6 +940,19 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.Settings) }
     }
 
+    fun openChapterListDialog() {
+        if (!::chapterList.isInitialized) return
+        mutableState.update { it.copy(dialog = Dialog.ChapterList(chapterList)) }
+    }
+
+    /**
+     * Loads a chapter picked from the chapter list.
+     */
+    suspend fun loadSelectedChapter(chapter: ReaderChapter) {
+        if (chapter == state.value.currentChapter) return
+        loadAdjacent(chapter)
+    }
+
     fun closeDialog() {
         mutableState.update { it.copy(dialog = null) }
     }
@@ -1129,6 +1142,7 @@ class ReaderViewModel(
     sealed interface Dialog {
         data object Loading : Dialog
         data object Settings : Dialog
+        data class ChapterList(val chapters: List<ReaderChapter>) : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
         data class PageActions(val page: ReaderPage) : Dialog
