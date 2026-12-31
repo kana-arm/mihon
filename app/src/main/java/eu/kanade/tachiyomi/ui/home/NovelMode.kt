@@ -177,7 +177,13 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
 
     fun open(novel: Novel) {
         prefs.edit().putLong("read:${novel.uri}", System.currentTimeMillis()).apply()
-        navigator.push(NovelReaderScreen(novel.uri, novel.title, novel.type))
+        navigator.push(
+            if (novel.type == "pdf") {
+                NovelReaderScreen(novel.uri, novel.title, novel.type)
+            } else {
+                NovelDetailScreen(novel.uri, novel.title, novel.type)
+            },
+        )
     }
 
     Scaffold(
@@ -322,7 +328,7 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
 val LocalModeSwitch = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Cached cover: the EPUB's cover image, or page 1 of a PDF. */
-private fun novelCover(context: Context, novel: Novel): File? = runCatching {
+internal fun novelCover(context: Context, novel: Novel): File? = runCatching {
     val out = File(context.filesDir, "novel_covers/${novel.uri.hashCode()}")
     if (out.exists()) return@runCatching out
     out.parentFile?.mkdirs()

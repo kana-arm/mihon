@@ -1,5 +1,9 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.foundation.layout.width
+import coil3.compose.AsyncImage
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import android.content.pm.ActivityInfo
@@ -165,7 +169,7 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
     val context = LocalContext.current
     val prefs = remember { NovelStore.prefs(context) }
     val result by produceState<Result<List<Chapter>>?>(null, uri) {
-        value = withContext(Dispatchers.IO) { runCatching { openBook(context, uri, type) } }
+        value = withContext(Dispatchers.IO) { runCatching { cachedBook(context, uri, type) } }
     }
     val chapters = result?.getOrNull().orEmpty()
     var index by remember { mutableIntStateOf(prefs.getInt("chapter:$uri", 0)) }
@@ -183,6 +187,14 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
 
     fun savePosition() {
         webView?.let { prefs.edit().putInt("scroll:$uri", it.scrollY).apply() }
+    }
+
+    val finished = stringResource(MR.strings.transition_finished)
+    val next = stringResource(MR.strings.transition_next)
+
+    fun markDone() {
+        val done = prefs.getStringSet("done:$uri", emptySet()).orEmpty()
+        if (index.toString() !in done) prefs.edit().putStringSet("done:$uri", done + index.toString()).apply()
     }
 
     fun goTo(target: Int) {
@@ -206,6 +218,7 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
         if (view.height == 0) return
         val content = (view.contentHeight * view.resources.displayMetrics.density).toInt()
         subCount = maxOf(1, (content + view.height - 1) / view.height)
+        if (!view.canScrollVertically(1)) markDone()
         subPage = if (!view.canScrollVertically(1)) subCount - 1 else (view.scrollY / view.height).coerceAtMost(subCount - 1)
     }
     val families = listOf("", "serif", "sans-serif", "monospace", "cursive")
@@ -270,6 +283,12 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                             (if (font > 0) "body,body *{font-family:${families[font]}!important}" else "") +
                             "a{color:${hex(linkColor)}!important}img,svg{max-width:100%;height:auto}",
                     )
+                    chapters.getOrNull(chapters.indexOf(chapter) + 1)?.let { following ->
+                        val box = page.body().appendElement("div")
+                            .attr("style", "margin-top:48px;padding:32px 0 96px;border-top:1px solid")
+                        box.appendElement("p").text("$finished ${chapter.title}")
+                        box.appendElement("p").text("$next ${following.title}")
+                    }
                     page.outerHtml()
                 }
                 AndroidView(
@@ -282,7 +301,9 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     view.postDelayed({
-                                        view.scrollTo(0, prefs.getInt("scroll:$uri", 0))
+                                        val content = (view.contentHeight * view.resources.displayMetrics.density).toInt()
+                                        val saved = prefs.getInt("scroll:$uri", 0)
+                                        view.scrollTo(0, minOf(saved, maxOf(0, content - view.height)))
                                         updatePages(view)
                                     }, 100)
                                 }
@@ -304,8 +325,24 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                                     }
                                 },
                             )
+                            var startY = 0f
+                            var atTop = false
+                            var atBottom = false
                             setOnTouchListener { _, event ->
                                 tap.onTouchEvent(event)
+                                if (event.action == MotionEvent.ACTION_DOWN) {
+                                    startY = event.y
+                                    atTop = !canScrollVertically(-1)
+                                    atBottom = !canScrollVertically(1)
+                                } else if (event.action == MotionEvent.ACTION_UP) {
+                                    val pulled = startY - event.y
+                                    if (atBottom && pulled > height * 0.15f && index < chapters.lastIndex) {
+                                        goTo(index + 1)
+                                    } else if (atTop && -pulled > height * 0.15f && index > 0) {
+                                        goTo(index - 1)
+                                        prefs.edit().putInt("scroll:$uri", Int.MAX_VALUE).apply()
+                                    }
+                                }
                                 false
                             }
                             setOnScrollChangeListener { _, _, _, _, _ -> updatePages(this) }
@@ -419,6 +456,119 @@ private fun PdfReader(uri: String, title: String, onBack: () -> Unit) {
     }
 }
 
+private var lastBook: Pair<String, List<Chapter>>? = null
+
+private fun cachedBook(context: Context, uri: String, type: String): List<Chapter> {
+    lastBook?.let { (key, list) -> if (key == uri && list.all { it.file.exists() }) return list }
+    return openBook(context, uri, type).also { lastBook = uri to it }
+}
+
+/** Cover, info and chapter list, shown before reading like the comic page. */
+data class NovelDetailScreen(
+    private val uri: String,
+    private val title: String,
+    private val type: String,
+) : Screen() {
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
+        val prefs = remember { NovelStore.prefs(context) }
+        val data by produceState<Triple<List<String>, String, File?>?>(null, uri) {
+            value = withContext(Dispatchers.IO) {
+                val names = runCatching { cachedBook(context, uri, type).map { it.title } }.getOrDefault(emptyList())
+                val author = runCatching {
+                    val opf = File(context.cacheDir, "novel/${uri.hashCode()}/content").walk().first { it.extension == "opf" }
+                    Jsoup.parse(opf.readText(), "", Parser.xmlParser()).select("dc|creator").text()
+                }.getOrDefault("")
+                Triple(names, author, novelCover(context, Novel(uri, title, type)))
+            }
+        }
+        var newestFirst by remember { mutableStateOf(prefs.getBoolean("newestFirst", false)) }
+
+        // Read again on every visit so progress from the reader shows up
+        val current = prefs.getInt("chapter:$uri", 0)
+        val done = prefs.getStringSet("done:$uri", emptySet()).orEmpty()
+        val marks = prefs.getStringSet("marks:$uri", emptySet()).orEmpty()
+
+        fun read(chapter: Int) {
+            if (chapter != current) prefs.edit().putInt("chapter:$uri", chapter).putInt("scroll:$uri", 0).apply()
+            navigator.push(NovelReaderScreen(uri, title, type))
+        }
+
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        IconButton(onClick = navigator::pop) {
+                            Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = null)
+                        }
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                newestFirst = !newestFirst
+                                prefs.edit().putBoolean("newestFirst", newestFirst).apply()
+                            },
+                        ) { Text(if (newestFirst) "↓" else "↑") }
+                    },
+                )
+            },
+            floatingActionButton = {
+                if (data?.first?.isNotEmpty() == true) {
+                    ExtendedFloatingActionButton(onClick = { read(current) }) {
+                        val started = prefs.contains("chapter:$uri")
+                        Text("▶  " + stringResource(if (started) MR.strings.action_resume else MR.strings.action_start))
+                    }
+                }
+            },
+        ) { padding ->
+            val book = data
+            if (book == null) {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                return@Scaffold
+            }
+            val (names, author, cover) = book
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+                item {
+                    Row(Modifier.padding(16.dp)) {
+                        AsyncImage(
+                            cover,
+                            null,
+                            Modifier.width(100.dp).aspectRatio(2f / 3f),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Column(Modifier.padding(start = 16.dp)) {
+                            Text(title, style = MaterialTheme.typography.titleLarge)
+                            Text(author)
+                            Text(type.uppercase())
+                        }
+                    }
+                    Text(
+                        pluralStringResource(MR.plurals.manga_num_chapters, count = names.size, names.size),
+                        Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                items(names.size) { position ->
+                    val i = if (newestFirst) names.lastIndex - position else position
+                    val isRead = i.toString() in done
+                    Text(
+                        (if (i.toString() in marks) "★ " else if (isRead) "" else "• ") + names[i],
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isRead) 0.38f else 1f),
+                        modifier = Modifier.fillMaxWidth().clickable { read(i) }.padding(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 private class Choice(val label: String, val options: List<String>, val selected: Int, val onSelect: (Int) -> Unit)
 
 /** Same menu as the comic reader: top bar with bookmark, chapter slider and the bottom pill. */
@@ -467,6 +617,15 @@ private fun ReaderFrame(
     val barColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         content()
+        if (!menu && subCount > 0) {
+            Text(
+                "${subPage + 1} / $subCount",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.7f))
+                    .padding(horizontal = 6.dp),
+            )
+        }
         if (menu) {
             TopAppBar(
                 title = {
