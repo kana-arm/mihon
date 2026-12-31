@@ -1,5 +1,23 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.content.pm.ActivityInfo
+import eu.kanade.presentation.reader.appbars.ReaderBottomBar
+import eu.kanade.presentation.reader.components.ChapterNavigator
+import eu.kanade.presentation.reader.components.ChapterNavigatorType
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.ui.graphics.Color
+import mihon.icons.materialsymbols.rounded.Bookmark
 import android.app.Activity
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -9,12 +27,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Slider
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlin.math.roundToInt
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
@@ -34,7 +48,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,8 +86,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.Bookmark
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
-import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.io.File
@@ -155,11 +168,15 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
     val chapters = result?.getOrNull().orEmpty()
     var index by remember { mutableIntStateOf(prefs.getInt("chapter:$uri", 0)) }
     var fontSize by remember { mutableIntStateOf(prefs.getInt("fontSize", 100)) }
-    var showToc by remember { mutableStateOf(false) }
+    var paged by remember { mutableIntStateOf(prefs.getInt("paged", 0)) }
+    var font by remember { mutableIntStateOf(prefs.getInt("font", 0)) }
+    var line by remember { mutableIntStateOf(prefs.getInt("line", 1)) }
+    var margin by remember { mutableIntStateOf(prefs.getInt("margin", 1)) }
+    var theme by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
-    val background = MaterialTheme.colorScheme.background.toArgb()
-    val textColor = MaterialTheme.colorScheme.onBackground.toArgb()
+    val background = listOf(MaterialTheme.colorScheme.background.toArgb(), -1, 0xFFF4ECD8.toInt(), -0x1000000)[theme]
+    val textColor = listOf(MaterialTheme.colorScheme.onBackground.toArgb(), -0xDDDDDE, 0xFF4B3A2A.toInt(), -0x333334)[theme]
     val linkColor = MaterialTheme.colorScheme.primary.toArgb()
 
     fun savePosition() {
@@ -179,29 +196,37 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
     DisposableEffect(Unit) { onDispose { savePosition() } }
 
     var menu by remember { mutableStateOf(false) }
-    var marks by remember { mutableStateOf(prefs.getStringSet("marks:$uri", emptySet()).orEmpty()) }
+    val families = listOf("", "serif", "sans-serif", "monospace", "cursive")
+    val lines = listOf("1.3", "1.6", "2.0")
+    val margins = listOf(8, 16, 32)
+
+    fun choice(label: String, key: String, options: List<String>, selected: Int, set: (Int) -> Unit) =
+        Choice(label, options, selected) {
+            savePosition()
+            set(it)
+            prefs.edit().putInt(key, it).apply()
+        }
 
     ReaderFrame(
+        uri = uri,
         title = title,
+        names = chapters.map { it.title },
+        page = index.coerceIn(0, maxOf(chapters.lastIndex, 0)),
         menu = menu,
         onBack = onBack,
-        page = index.coerceIn(0, maxOf(chapters.lastIndex, 0)),
-        count = chapters.size,
-        onSeek = { savePosition(); goTo(it) },
-        actions = {
-            TextButton(
-                onClick = {
-                    val key = index.toString()
-                    marks = if (key in marks) marks - key else marks + key
-                    prefs.edit().putStringSet("marks:$uri", marks).apply()
-                },
-            ) { Text(if (index.toString() in marks) "★" else "☆") }
-            TextButton(onClick = { setFontSize(fontSize - 10) }) { Text("A-") }
-            TextButton(onClick = { setFontSize(fontSize + 10) }) { Text("A+") }
-            IconButton(onClick = { showToc = true }) {
-                Icon(MaterialSymbols.AutoMirroredRounded.FormatListBulleted, contentDescription = "Daftar isi")
-            }
-        },
+        onSeek = { goTo(it) },
+        mode = listOf(choice("Mode membaca", "paged", listOf("Gulir", "Ketuk per halaman"), paged) { paged = it }),
+        font = listOf(
+            choice("Jenis font", "font", listOf("Bawaan", "Serif", "Sans", "Mono", "Kursif"), font) { font = it },
+        ),
+        settings = listOf(
+            Choice("Ukuran huruf", listOf("A-", "$fontSize%", "A+"), 1) {
+                if (it != 1) setFontSize(fontSize + (it - 1) * 10)
+            },
+            choice("Jarak baris", "line", listOf("Rapat", "Sedang", "Renggang"), line) { line = it },
+            choice("Pinggiran samping", "margin", listOf("Kecil", "Sedang", "Besar"), margin) { margin = it },
+            choice("Tema", "theme", listOf("Bawaan", "Terang", "Sepia", "Gelap"), theme) { theme = it },
+        ),
     ) {
         Box(modifier = Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.Center) {
             if (result == null) {
@@ -210,7 +235,7 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                 Text("Buku gagal dibuka")
             } else {
                 val chapter = chapters[index.coerceIn(chapters.indices)]
-                val html = remember(chapter.file, background, textColor, linkColor) {
+                val html = remember(chapter.file, background, textColor, linkColor, font, line, margin) {
                     fun hex(color: Int) = String.format("#%06X", 0xFFFFFF and color)
                     val page = chapter.file.inputStream().use { Jsoup.parse(it, null, "") }
                     page.select("script").remove()
@@ -220,7 +245,9 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                     page.head().appendElement("style").appendText(
                         "html,body{background:${hex(background)}!important}" +
                             "body,body *{color:${hex(textColor)}!important;background-color:transparent!important}" +
-                            "body{padding:16px!important;line-height:1.6;overflow-wrap:break-word}" +
+                            "body{padding:16px ${margins[margin]}px!important;overflow-wrap:break-word}" +
+                            "body,body *{line-height:${lines[line]}!important}" +
+                            (if (font > 0) "body,body *{font-family:${families[font]}!important}" else "") +
                             "a{color:${hex(linkColor)}!important}img,svg{max-width:100%;height:auto}",
                     )
                     page.outerHtml()
@@ -241,7 +268,15 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                                 ctx,
                                 object : GestureDetector.SimpleOnGestureListener() {
                                     override fun onSingleTapUp(e: MotionEvent): Boolean {
-                                        menu = !menu
+                                        val step = (height * 0.9f).toInt()
+                                        when {
+                                            paged == 0 || menu -> menu = !menu
+                                            e.x < width * 0.3f ->
+                                                if (scrollY > 0) scrollBy(0, -minOf(step, scrollY)) else if (index > 0) goTo(index - 1)
+                                            e.x > width * 0.7f ->
+                                                if (canScrollVertically(1)) scrollBy(0, step) else if (index < chapters.lastIndex) goTo(index + 1)
+                                            else -> menu = true
+                                        }
                                         return false
                                     }
                                 },
@@ -267,34 +302,6 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
         }
     }
 
-    if (showToc) {
-        AlertDialog(
-            onDismissRequest = { showToc = false },
-            title = { Text("Daftar isi") },
-            text = {
-                LazyColumn {
-                    items(chapters.size) { i ->
-                        Text(
-                            text = (if (i.toString() in marks) "★ " else "") + chapters[i].title,
-                            color = if (i == index) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    goTo(i)
-                                    showToc = false
-                                }
-                                .padding(vertical = 12.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showToc = false }) { Text("Tutup") } },
-        )
-    }
 }
 
 private class PdfBook(context: Context, uri: String) {
@@ -348,11 +355,12 @@ private fun PdfReader(uri: String, title: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     ReaderFrame(
+        uri = uri,
         title = title,
+        names = List(book?.pageCount ?: 0) { "Halaman ${it + 1}" },
+        page = listState.firstVisibleItemIndex,
         menu = menu,
         onBack = onBack,
-        page = listState.firstVisibleItemIndex,
-        count = book?.pageCount ?: 0,
         onSeek = { scope.launch { listState.scrollToItem(it) } },
     ) {
         if (book == null) {
@@ -387,56 +395,159 @@ private fun PdfReader(uri: String, title: String, onBack: () -> Unit) {
     }
 }
 
-/** Full-screen reader with a tap-to-show menu, like the comic reader. */
+private class Choice(val label: String, val options: List<String>, val selected: Int, val onSelect: (Int) -> Unit)
+
+/** Same menu as the comic reader: top bar with bookmark, chapter slider and the bottom pill. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ReaderFrame(
+    uri: String,
     title: String,
+    names: List<String>,
+    page: Int,
     menu: Boolean,
     onBack: () -> Unit,
-    page: Int,
-    count: Int,
     onSeek: (Int) -> Unit,
-    actions: @Composable RowScope.() -> Unit = {},
+    mode: List<Choice> = emptyList(),
+    font: List<Choice> = emptyList(),
+    settings: List<Choice> = emptyList(),
     content: @Composable () -> Unit,
 ) {
-    val window = (LocalContext.current as Activity).window
+    val context = LocalContext.current
+    val activity = context as Activity
+    val prefs = remember { NovelStore.prefs(context) }
     val view = LocalView.current
+    var sheet by remember { mutableStateOf<String?>(null) }
+    var marks by remember { mutableStateOf(prefs.getStringSet("marks:$uri", emptySet()).orEmpty()) }
+    var rotation by remember { mutableIntStateOf(prefs.getInt("rotation", 0)) }
+    val flags = listOf(
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+    )
+
+    DisposableEffect(rotation) {
+        val previous = activity.requestedOrientation
+        activity.requestedOrientation = flags[rotation]
+        onDispose { activity.requestedOrientation = previous }
+    }
     DisposableEffect(menu) {
-        val bars = WindowCompat.getInsetsController(window, view)
+        val bars = WindowCompat.getInsetsController(activity.window, view)
         if (menu) bars.show(WindowInsetsCompat.Type.systemBars()) else bars.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
     }
+
+    val barColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         content()
         if (menu) {
             TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Column {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(names.getOrNull(page).orEmpty(), maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = "Kembali")
                     }
                 },
-                actions = actions,
+                actions = {
+                    val key = page.toString()
+                    IconButton(
+                        onClick = {
+                            marks = if (key in marks) marks - key else marks + key
+                            prefs.edit().putStringSet("marks:$uri", marks).apply()
+                        },
+                    ) {
+                        Icon(
+                            if (key in marks) MaterialSymbols.RoundedFilled.Bookmark else MaterialSymbols.Rounded.Bookmark,
+                            contentDescription = "Tandai",
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            if (count > 1) {
-                Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface).navigationBarsPadding(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(enabled = page > 0, onClick = { onSeek(page - 1) }) { Text("‹") }
-                    Text("${page + 1}")
-                    var drag by remember(page) { mutableFloatStateOf(page.toFloat()) }
-                    Slider(
-                        value = drag,
-                        onValueChange = { drag = it },
-                        onValueChangeFinished = { onSeek(drag.roundToInt()) },
-                        valueRange = 0f..(count - 1).toFloat(),
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (names.size > 1) {
+                    var target by remember(page) { mutableIntStateOf(page) }
+                    ChapterNavigator(
+                        type = ChapterNavigatorType.HORIZONTAL_LTR,
+                        onNextChapter = { if (page < names.lastIndex) onSeek(page + 1) },
+                        enabledNext = page < names.lastIndex,
+                        onPreviousChapter = { if (page > 0) onSeek(page - 1) },
+                        enabledPrevious = page > 0,
+                        currentPage = target + 1,
+                        totalPages = names.size,
+                        onPageIndexChange = { target = it },
+                        onPageIndexChangeFinished = { onSeek(target) },
                     )
-                    Text("$count")
-                    TextButton(enabled = page < count - 1, onClick = { onSeek(page + 1) }) { Text("›") }
+                }
+                ReaderBottomBar(
+                    readingMode = ReadingMode.WEBTOON,
+                    onClickReadingMode = { sheet = "mode" },
+                    orientation = ReaderOrientation.FREE,
+                    onClickOrientation = { sheet = "rotasi" },
+                    cropEnabled = true,
+                    onClickCropBorder = { sheet = "font" },
+                    onClickSettings = { sheet = "setelan" },
+                    onClickChapterList = { sheet = "bab" },
+                    cropLabel = "Font",
+                )
+            }
+        }
+    }
+
+    val current = sheet ?: return
+    ModalBottomSheet(onDismissRequest = { sheet = null }) {
+        if (current == "bab") {
+            Text("Bab", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
+            LazyColumn(state = rememberLazyListState(maxOf(page - 2, 0))) {
+                items(names.size) { i ->
+                    Text(
+                        (if (i.toString() in marks) "★ " else "") + names[i],
+                        color = if (i == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth()
+                            .background(if (i == page) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .clickable {
+                                onSeek(i)
+                                sheet = null
+                            }
+                            .padding(16.dp),
+                    )
+                }
+            }
+        } else {
+            val choices = when (current) {
+                "mode" -> mode
+                "font" -> font
+                "setelan" -> settings
+                else -> listOf(
+                    Choice("Rotasi", listOf("Bebas", "Layar tegak", "Layar mendatar"), rotation) {
+                        rotation = it
+                        prefs.edit().putInt("rotation", it).apply()
+                    },
+                )
+            }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                if (choices.isEmpty()) Text("Tidak tersedia untuk PDF")
+                choices.forEach { choice ->
+                    Text(choice.label, style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        choice.options.forEachIndexed { i, label ->
+                            FilterChip(
+                                selected = i == choice.selected,
+                                onClick = { choice.onSelect(i) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
                 }
             }
         }
