@@ -2,6 +2,7 @@ package eu.kanade.presentation.reader.appbars
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,9 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
-
-private val PillColor = Color(0xF2141414)
-private val AccentColor = Color(0xFFF5C518)
 
 private fun lineIcon(pathData: String): ImageVector {
     return ImageVector.Builder(
@@ -66,10 +66,15 @@ fun ReaderBottomBar(
     onClickChapterList: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Same background as the top bar and chapter navigator
+    val pillColor = MaterialTheme.colorScheme
+        .surfaceColorAtElevation(3.dp)
+        .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
+
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(PillColor)
+            .background(pillColor)
             .pointerInput(Unit) {}
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
@@ -101,9 +106,9 @@ private fun BarItem(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = AccentColor,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(22.dp),
         )
-        Text(text = label, color = Color.White, fontSize = 11.sp, maxLines = 1)
+        Text(text = label, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, maxLines = 1)
     }
 }
