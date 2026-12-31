@@ -1,5 +1,10 @@
 package eu.kanade.tachiyomi.ui.home
 
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.unit.sp
 import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.width
@@ -181,7 +186,7 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
             SearchToolbar(
                 titleContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Pustaka")
+                        Text(stringResource(MR.strings.novel_library))
                         LocalModeSwitch.current?.invoke()
                     }
                 },
@@ -191,7 +196,7 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
                     AppBarActions(
                         listOf(
                             AppBar.Action(
-                                title = "Tambah buku",
+                                title = stringResource(MR.strings.novel_add),
                                 icon = MaterialSymbols.Rounded.Add,
                                 onClick = { picker.launch(arrayOf("*/*")) },
                             ),
@@ -208,7 +213,7 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
     ) { padding ->
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("Belum ada buku (EPUB, PDF, TXT, HTML)")
+                Text(stringResource(MR.strings.novel_empty))
             }
         } else {
             LazyVerticalGrid(
@@ -245,7 +250,11 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
                             novel.title,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                shadow = if (color == Color.White) Shadow(Color.Black, blurRadius = 4f) else null,
+                            ),
                             color = color,
                             modifier = modifier.padding(4.dp),
                         )
@@ -260,7 +269,8 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
                             coverBox(Modifier.fillMaxWidth())
                             label(
                                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                                    .background(Color.Black.copy(alpha = 0.6f)),
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+                                    .padding(top = 24.dp),
                                 Color.White,
                             )
                         }
@@ -285,7 +295,7 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
     toDelete?.let { novel ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Hapus dari daftar?") },
+            title = { Text(stringResource(MR.strings.novel_remove_title)) },
             text = { Text(novel.title) },
             confirmButton = {
                 TextButton(
@@ -294,16 +304,16 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
                         NovelStore.save(context, books)
                         toDelete = null
                     },
-                ) { Text("Hapus") }
+                ) { Text(stringResource(MR.strings.novel_remove)) }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Batal") } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(MR.strings.novel_cancel)) } },
         )
     }
 
     if (unsupported) {
         AlertDialog(
             onDismissRequest = { unsupported = false },
-            text = { Text("File tidak bisa dibuka. Yang didukung: EPUB, PDF, TXT, HTML.") },
+            text = { Text(stringResource(MR.strings.novel_unsupported)) },
             confirmButton = { TextButton(onClick = { unsupported = false }) { Text("OK") } },
         )
     }

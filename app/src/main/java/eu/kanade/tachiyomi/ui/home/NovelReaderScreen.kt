@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 import android.content.pm.ActivityInfo
 import eu.kanade.presentation.reader.appbars.ReaderBottomBar
 import eu.kanade.presentation.reader.components.ChapterNavigator
@@ -196,6 +198,16 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
     DisposableEffect(Unit) { onDispose { savePosition() } }
 
     var menu by remember { mutableStateOf(false) }
+    var subPage by remember { mutableIntStateOf(0) }
+    var subCount by remember { mutableIntStateOf(1) }
+
+    // Pages inside the current chapter: one page is one screen height
+    fun updatePages(view: WebView) {
+        if (view.height == 0) return
+        val content = (view.contentHeight * view.resources.displayMetrics.density).toInt()
+        subCount = maxOf(1, (content + view.height - 1) / view.height)
+        subPage = if (!view.canScrollVertically(1)) subCount - 1 else (view.scrollY / view.height).coerceAtMost(subCount - 1)
+    }
     val families = listOf("", "serif", "sans-serif", "monospace", "cursive")
     val lines = listOf("1.3", "1.6", "2.0")
     val margins = listOf(8, 16, 32)
@@ -215,24 +227,32 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
         menu = menu,
         onBack = onBack,
         onSeek = { goTo(it) },
-        mode = listOf(choice("Mode membaca", "paged", listOf("Gulir", "Ketuk per halaman"), paged) { paged = it }),
+        subPage = subPage,
+        subCount = subCount,
+        onSubSeek = { target ->
+            webView?.let { view ->
+                val content = (view.contentHeight * view.resources.displayMetrics.density).toInt()
+                view.scrollTo(0, minOf(target * view.height, maxOf(0, content - view.height)))
+            }
+        },
+        mode = listOf(choice(stringResource(MR.strings.novel_mode), "paged", listOf(stringResource(MR.strings.novel_scroll), stringResource(MR.strings.novel_paged)), paged) { paged = it }),
         font = listOf(
-            choice("Jenis font", "font", listOf("Bawaan", "Serif", "Sans", "Mono", "Kursif"), font) { font = it },
+            choice(stringResource(MR.strings.novel_font), "font", listOf(stringResource(MR.strings.novel_default), "Serif", "Sans", "Mono", stringResource(MR.strings.novel_cursive)), font) { font = it },
         ),
         settings = listOf(
-            Choice("Ukuran huruf", listOf("A-", "$fontSize%", "A+"), 1) {
+            Choice(stringResource(MR.strings.novel_size), listOf("A-", "$fontSize%", "A+"), 1) {
                 if (it != 1) setFontSize(fontSize + (it - 1) * 10)
             },
-            choice("Jarak baris", "line", listOf("Rapat", "Sedang", "Renggang"), line) { line = it },
-            choice("Pinggiran samping", "margin", listOf("Kecil", "Sedang", "Besar"), margin) { margin = it },
-            choice("Tema", "theme", listOf("Bawaan", "Terang", "Sepia", "Gelap"), theme) { theme = it },
+            choice(stringResource(MR.strings.novel_spacing), "line", listOf(stringResource(MR.strings.novel_tight), stringResource(MR.strings.novel_medium), stringResource(MR.strings.novel_loose)), line) { line = it },
+            choice(stringResource(MR.strings.novel_margin), "margin", listOf(stringResource(MR.strings.novel_small), stringResource(MR.strings.novel_medium), stringResource(MR.strings.novel_large)), margin) { margin = it },
+            choice(stringResource(MR.strings.novel_theme), "theme", listOf(stringResource(MR.strings.novel_default), stringResource(MR.strings.novel_light), "Sepia", stringResource(MR.strings.novel_dark)), theme) { theme = it },
         ),
     ) {
         Box(modifier = Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.Center) {
             if (result == null) {
                 CircularProgressIndicator()
             } else if (chapters.isEmpty()) {
-                Text("Buku gagal dibuka")
+                Text(stringResource(MR.strings.novel_open_failed))
             } else {
                 val chapter = chapters[index.coerceIn(chapters.indices)]
                 val html = remember(chapter.file, background, textColor, linkColor, font, line, margin) {
@@ -261,7 +281,10 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                             settings.blockNetworkLoads = true
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView, url: String?) {
-                                    view.postDelayed({ view.scrollTo(0, prefs.getInt("scroll:$uri", 0)) }, 100)
+                                    view.postDelayed({
+                                        view.scrollTo(0, prefs.getInt("scroll:$uri", 0))
+                                        updatePages(view)
+                                    }, 100)
                                 }
                             }
                             val tap = GestureDetector(
@@ -285,6 +308,7 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                                 tap.onTouchEvent(event)
                                 false
                             }
+                            setOnScrollChangeListener { _, _, _, _, _ -> updatePages(this) }
                             webView = this
                         }
                     },
@@ -365,7 +389,7 @@ private fun PdfReader(uri: String, title: String, onBack: () -> Unit) {
     ) {
         if (book == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("PDF gagal dibuka")
+                Text(stringResource(MR.strings.novel_pdf_failed))
             }
         } else {
             LazyColumn(
@@ -408,6 +432,9 @@ private fun ReaderFrame(
     menu: Boolean,
     onBack: () -> Unit,
     onSeek: (Int) -> Unit,
+    subPage: Int = page,
+    subCount: Int = names.size,
+    onSubSeek: (Int) -> Unit = onSeek,
     mode: List<Choice> = emptyList(),
     font: List<Choice> = emptyList(),
     settings: List<Choice> = emptyList(),
@@ -450,7 +477,7 @@ private fun ReaderFrame(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = "Kembali")
+                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = stringResource(MR.strings.novel_back))
                     }
                 },
                 actions = {
@@ -463,7 +490,7 @@ private fun ReaderFrame(
                     ) {
                         Icon(
                             if (key in marks) MaterialSymbols.RoundedFilled.Bookmark else MaterialSymbols.Rounded.Bookmark,
-                            contentDescription = "Tandai",
+                            contentDescription = stringResource(MR.strings.novel_bookmark),
                         )
                     }
                 },
@@ -475,8 +502,8 @@ private fun ReaderFrame(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (names.size > 1) {
-                    var target by remember(page) { mutableIntStateOf(page) }
+                if (names.isNotEmpty()) {
+                    var target by remember(subPage) { mutableIntStateOf(subPage) }
                     ChapterNavigator(
                         type = ChapterNavigatorType.HORIZONTAL_LTR,
                         onNextChapter = { if (page < names.lastIndex) onSeek(page + 1) },
@@ -484,9 +511,12 @@ private fun ReaderFrame(
                         onPreviousChapter = { if (page > 0) onSeek(page - 1) },
                         enabledPrevious = page > 0,
                         currentPage = target + 1,
-                        totalPages = names.size,
-                        onPageIndexChange = { target = it },
-                        onPageIndexChangeFinished = { onSeek(target) },
+                        totalPages = subCount,
+                        onPageIndexChange = {
+                            target = it
+                            onSubSeek(it)
+                        },
+                        onPageIndexChangeFinished = { onSubSeek(target) },
                     )
                 }
                 ReaderBottomBar(
@@ -507,12 +537,12 @@ private fun ReaderFrame(
     val current = sheet ?: return
     ModalBottomSheet(onDismissRequest = { sheet = null }) {
         if (current == "bab") {
-            Text("Bab", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(MR.strings.novel_chapters), Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
             LazyColumn(state = rememberLazyListState(maxOf(page - 2, 0))) {
                 items(names.size) { i ->
                     Text(
                         (if (i.toString() in marks) "★ " else "") + names[i],
-                        color = if (i == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        color = if (i == page) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth()
                             .background(if (i == page) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .clickable {
@@ -529,14 +559,14 @@ private fun ReaderFrame(
                 "font" -> font
                 "setelan" -> settings
                 else -> listOf(
-                    Choice("Rotasi", listOf("Bebas", "Layar tegak", "Layar mendatar"), rotation) {
+                    Choice(stringResource(MR.strings.novel_rotation), listOf(stringResource(MR.strings.novel_free), stringResource(MR.strings.novel_portrait), stringResource(MR.strings.novel_landscape)), rotation) {
                         rotation = it
                         prefs.edit().putInt("rotation", it).apply()
                     },
                 )
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                if (choices.isEmpty()) Text("Tidak tersedia untuk PDF")
+                if (choices.isEmpty()) Text(stringResource(MR.strings.novel_no_pdf))
                 choices.forEach { choice ->
                     Text(choice.label, style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
