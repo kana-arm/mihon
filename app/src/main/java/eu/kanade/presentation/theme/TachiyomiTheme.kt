@@ -24,6 +24,8 @@ import eu.kanade.presentation.theme.colorscheme.TidalWaveColorScheme
 import eu.kanade.presentation.theme.colorscheme.TokyoNightColorScheme
 import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
+import eu.kanade.presentation.theme.colorscheme.GoldColorScheme
+import eu.kanade.presentation.theme.colorscheme.WebtoonColorScheme
 import mihon.app.di.appGraph
 
 @Composable
@@ -102,4 +104,6 @@ private val colorSchemes: Map<AppTheme, BaseColorScheme> = mapOf(
     AppTheme.TIDAL_WAVE to TidalWaveColorScheme,
     AppTheme.YINYANG to YinYangColorScheme,
     AppTheme.YOTSUBA to YotsubaColorScheme,
+    AppTheme.GOLD to GoldColorScheme,
+AppTheme.WEBTOON to WebtoonColorScheme,
 )
