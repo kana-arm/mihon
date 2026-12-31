@@ -65,6 +65,7 @@ fun ReaderBottomBar(
     onClickSettings: () -> Unit,
     onClickChapterList: () -> Unit,
     modifier: Modifier = Modifier,
+    cropLabel: String = "Potong",
 ) {
     // Same background as the top bar and chapter navigator
     val pillColor = MaterialTheme.colorScheme
@@ -83,7 +84,7 @@ fun ReaderBottomBar(
         BarItem(ChapterIcon, "Chapter", onClickChapterList)
         BarItem(ModeIcon, "Mode", onClickReadingMode)
         BarItem(RotateIcon, "Rotasi", onClickOrientation)
-        BarItem(if (cropEnabled) CropIcon else CropOffIcon, "Potong", onClickCropBorder)
+        BarItem(if (cropEnabled) CropIcon else CropOffIcon, cropLabel, onClickCropBorder)
         BarItem(SettingsIcon, "Setelan", onClickSettings)
     }
 }
