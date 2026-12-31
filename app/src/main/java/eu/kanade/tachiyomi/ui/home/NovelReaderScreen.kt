@@ -92,6 +92,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.TextFields
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import org.jsoup.Jsoup
@@ -688,6 +689,7 @@ private fun ReaderFrame(
                     onClickSettings = { sheet = "setelan" },
                     onClickChapterList = { sheet = "bab" },
                     cropLabel = "Font",
+                    cropIcon = MaterialSymbols.Rounded.TextFields,
                 )
             }
         }
