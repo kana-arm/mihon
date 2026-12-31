@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import eu.kanade.tachiyomi.ui.home.LocalModeSwitch
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.LocalContentColor
@@ -81,6 +82,7 @@ private fun LibraryRegularToolbar(
                     modifier = Modifier.weight(1f, false),
                     overflow = TextOverflow.Ellipsis,
                 )
+                LocalModeSwitch.current?.invoke()
                 if (title.numberOfManga != null) {
                     Pill(
                         text = "${title.numberOfManga}",
