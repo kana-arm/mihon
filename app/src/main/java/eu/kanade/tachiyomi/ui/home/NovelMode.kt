@@ -1,5 +1,18 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.width
+import eu.kanade.presentation.library.LibrarySettingsDialog
+import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
+import dev.zacsweers.metrox.viewmodel.metroViewModel
+import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.rounded.FilterList
+import tachiyomi.core.common.preference.TriState
+import tachiyomi.domain.library.model.LibraryDisplayMode
+import tachiyomi.domain.library.model.LibrarySort
+import tachiyomi.presentation.core.util.collectAsState
+import kotlin.random.Random
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import coil3.compose.AsyncImage
@@ -125,10 +138,42 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
     }
 
     var query by rememberSaveable { mutableStateOf<String?>(null) }
-    var byTitle by rememberSaveable { mutableStateOf(false) }
-    val shown = books
-        .filter { it.title.contains(query.orEmpty(), ignoreCase = true) }
-        .let { list -> if (byTitle) list.sortedBy { it.title.lowercase() } else list }
+    var showSettings by remember { mutableStateOf(false) }
+    // Same preferences as the comic library, so one setting applies to both
+    val library = context.appGraph.libraryPreferences
+    val displayMode by library.displayMode.collectAsState()
+    val sort by library.sortingMode.collectAsState()
+    val seed by library.randomSortSeed.collectAsState()
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns by (if (landscape) library.landscapeColumns else library.portraitColumns).collectAsState()
+    val filterUnread by library.filterUnread.collectAsState()
+    val filterStarted by library.filterStarted.collectAsState()
+    val filterBookmarked by library.filterBookmarked.collectAsState()
+
+    val prefs = NovelStore.prefs(context)
+    fun started(novel: Novel) = prefs.contains("read:${novel.uri}") || prefs.contains("chapter:${novel.uri}")
+    fun match(filter: TriState, value: Boolean) =
+        filter == TriState.DISABLED || value == (filter == TriState.ENABLED_IS)
+
+    val filtered = books.filter {
+        it.title.contains(query.orEmpty(), ignoreCase = true) &&
+            match(filterUnread, !started(it)) &&
+            match(filterStarted, started(it)) &&
+            match(filterBookmarked, !prefs.getStringSet("marks:${it.uri}", null).isNullOrEmpty())
+    }
+    // The stored list is newest first
+    val ascending = when (sort.type) {
+        LibrarySort.Type.Alphabetical -> filtered.sortedBy { it.title.lowercase() }
+        LibrarySort.Type.LastRead -> filtered.sortedBy { prefs.getLong("read:${it.uri}", 0) }
+        LibrarySort.Type.Random -> filtered.shuffled(Random(seed))
+        else -> filtered.asReversed()
+    }
+    val shown = if (sort.isAscending || sort.type == LibrarySort.Type.Random) ascending else ascending.asReversed()
+
+    fun open(novel: Novel) {
+        prefs.edit().putLong("read:${novel.uri}", System.currentTimeMillis()).apply()
+        navigator.push(NovelReaderScreen(novel.uri, novel.title, novel.type))
+    }
 
     Scaffold(
         modifier = modifier,
@@ -150,9 +195,10 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
                                 icon = MaterialSymbols.Rounded.Add,
                                 onClick = { picker.launch(arrayOf("*/*")) },
                             ),
-                            AppBar.OverflowAction(
-                                title = if (byTitle) "Urutkan: terbaru" else "Urutkan: judul",
-                                onClick = { byTitle = !byTitle },
+                            AppBar.Action(
+                                title = "Filter",
+                                icon = MaterialSymbols.Rounded.FilterList,
+                                onClick = { showSettings = true },
                             ),
                         ),
                     )
@@ -166,7 +212,11 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(72.dp),
+                columns = when {
+                    displayMode == LibraryDisplayMode.List -> GridCells.Fixed(1)
+                    columns > 0 -> GridCells.Fixed(columns)
+                    else -> GridCells.Adaptive(128.dp)
+                },
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -176,33 +226,60 @@ fun NovelLibrary(modifier: Modifier = Modifier) {
                     val cover by produceState<File?>(null, novel.uri) {
                         value = withContext(Dispatchers.IO) { novelCover(context, novel) }
                     }
-                    Column(
-                        Modifier.combinedClickable(
-                            onClick = { navigator.push(NovelReaderScreen(novel.uri, novel.title, novel.type)) },
-                            onLongClick = { toDelete = novel },
-                        ),
-                    ) {
+                    val list = displayMode == LibraryDisplayMode.List
+                    val click = Modifier.combinedClickable(onClick = { open(novel) }, onLongClick = { toDelete = novel })
+                    val coverBox: @Composable (Modifier) -> Unit = { size ->
                         Box(
-                            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
+                            size.aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(novel.type.uppercase())
+                            if (!list) Text(novel.type.uppercase())
                             cover?.let {
                                 AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             }
                         }
+                    }
+                    val label: @Composable (Modifier, Color) -> Unit = { modifier, color ->
                         Text(
                             novel.title,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(4.dp),
+                            color = color,
+                            modifier = modifier.padding(4.dp),
                         )
+                    }
+                    val textColor = MaterialTheme.colorScheme.onBackground
+                    when (displayMode) {
+                        LibraryDisplayMode.List -> Row(click, verticalAlignment = Alignment.CenterVertically) {
+                            coverBox(Modifier.width(40.dp))
+                            label(Modifier.padding(start = 8.dp), textColor)
+                        }
+                        LibraryDisplayMode.CompactGrid -> Box(click) {
+                            coverBox(Modifier.fillMaxWidth())
+                            label(
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                    .background(Color.Black.copy(alpha = 0.6f)),
+                                Color.White,
+                            )
+                        }
+                        else -> Column(click) {
+                            coverBox(Modifier.fillMaxWidth())
+                            if (displayMode != LibraryDisplayMode.CoverOnlyGrid) label(Modifier, textColor)
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showSettings) {
+        LibrarySettingsDialog(
+            onDismissRequest = { showSettings = false },
+            viewModel = metroViewModel<LibrarySettingsViewModel>(),
+            category = null,
+        )
     }
 
     toDelete?.let { novel ->
