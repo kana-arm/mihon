@@ -1,5 +1,20 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.app.Activity
+import android.view.GestureDetector
+import android.view.MotionEvent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlin.math.roundToInt
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
@@ -163,42 +178,32 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
 
     DisposableEffect(Unit) { onDispose { savePosition() } }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = "Kembali")
-                    }
+    var menu by remember { mutableStateOf(false) }
+    var marks by remember { mutableStateOf(prefs.getStringSet("marks:$uri", emptySet()).orEmpty()) }
+
+    ReaderFrame(
+        title = title,
+        menu = menu,
+        onBack = onBack,
+        page = index.coerceIn(0, maxOf(chapters.lastIndex, 0)),
+        count = chapters.size,
+        onSeek = { savePosition(); goTo(it) },
+        actions = {
+            TextButton(
+                onClick = {
+                    val key = index.toString()
+                    marks = if (key in marks) marks - key else marks + key
+                    prefs.edit().putStringSet("marks:$uri", marks).apply()
                 },
-                actions = {
-                    TextButton(onClick = { setFontSize(fontSize - 10) }) { Text("A-") }
-                    TextButton(onClick = { setFontSize(fontSize + 10) }) { Text("A+") }
-                    IconButton(onClick = { showToc = true }) {
-                        Icon(MaterialSymbols.AutoMirroredRounded.FormatListBulleted, contentDescription = "Daftar isi")
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            if (chapters.size > 1) {
-                val current = index.coerceIn(chapters.indices)
-                Row(
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(enabled = current > 0, onClick = { goTo(current - 1) }) { Text("Sebelumnya") }
-                    Text("${current + 1} / ${chapters.size}")
-                    TextButton(enabled = current < chapters.lastIndex, onClick = { goTo(current + 1) }) {
-                        Text("Berikutnya")
-                    }
-                }
+            ) { Text(if (index.toString() in marks) "★" else "☆") }
+            TextButton(onClick = { setFontSize(fontSize - 10) }) { Text("A-") }
+            TextButton(onClick = { setFontSize(fontSize + 10) }) { Text("A+") }
+            IconButton(onClick = { showToc = true }) {
+                Icon(MaterialSymbols.AutoMirroredRounded.FormatListBulleted, contentDescription = "Daftar isi")
             }
         },
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+    ) {
+        Box(modifier = Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.Center) {
             if (result == null) {
                 CircularProgressIndicator()
             } else if (chapters.isEmpty()) {
@@ -232,6 +237,19 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                                     view.postDelayed({ view.scrollTo(0, prefs.getInt("scroll:$uri", 0)) }, 100)
                                 }
                             }
+                            val tap = GestureDetector(
+                                ctx,
+                                object : GestureDetector.SimpleOnGestureListener() {
+                                    override fun onSingleTapUp(e: MotionEvent): Boolean {
+                                        menu = !menu
+                                        return false
+                                    }
+                                },
+                            )
+                            setOnTouchListener { _, event ->
+                                tap.onTouchEvent(event)
+                                false
+                            }
                             webView = this
                         }
                     },
@@ -257,7 +275,7 @@ private fun TextReader(uri: String, title: String, type: String, onBack: () -> U
                 LazyColumn {
                     items(chapters.size) { i ->
                         Text(
-                            text = chapters[i].title,
+                            text = (if (i.toString() in marks) "★ " else "") + chapters[i].title,
                             color = if (i == index) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -326,30 +344,26 @@ private fun PdfReader(uri: String, title: String, onBack: () -> Unit) {
             .collect { prefs.edit().putInt("chapter:$uri", it).apply() }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = "Kembali")
-                    }
-                },
-                actions = {
-                    if (book != null) Text("${listState.firstVisibleItemIndex + 1} / ${book.pageCount}  ")
-                },
-            )
-        },
-    ) { padding ->
+    var menu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    ReaderFrame(
+        title = title,
+        menu = menu,
+        onBack = onBack,
+        page = listState.firstVisibleItemIndex,
+        count = book?.pageCount ?: 0,
+        onSeek = { scope.launch { listState.scrollToItem(it) } },
+    ) {
         if (book == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("PDF gagal dibuka")
             }
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = padding,
+                modifier = Modifier.fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { menu = !menu } },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(book.pageCount) { index ->
@@ -367,6 +381,62 @@ private fun PdfReader(uri: String, title: String, onBack: () -> Unit) {
                             contentScale = ContentScale.FillWidth,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Full-screen reader with a tap-to-show menu, like the comic reader. */
+@Composable
+private fun ReaderFrame(
+    title: String,
+    menu: Boolean,
+    onBack: () -> Unit,
+    page: Int,
+    count: Int,
+    onSeek: (Int) -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    val window = (LocalContext.current as Activity).window
+    val view = LocalView.current
+    DisposableEffect(menu) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        if (menu) bars.show(WindowInsetsCompat.Type.systemBars()) else bars.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        content()
+        if (menu) {
+            TopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = "Kembali")
+                    }
+                },
+                actions = actions,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            if (count > 1) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface).navigationBarsPadding(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(enabled = page > 0, onClick = { onSeek(page - 1) }) { Text("‹") }
+                    Text("${page + 1}")
+                    var drag by remember(page) { mutableFloatStateOf(page.toFloat()) }
+                    Slider(
+                        value = drag,
+                        onValueChange = { drag = it },
+                        onValueChangeFinished = { onSeek(drag.roundToInt()) },
+                        valueRange = 0f..(count - 1).toFloat(),
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    )
+                    Text("$count")
+                    TextButton(enabled = page < count - 1, onClick = { onSeek(page + 1) }) { Text("›") }
                 }
             }
         }

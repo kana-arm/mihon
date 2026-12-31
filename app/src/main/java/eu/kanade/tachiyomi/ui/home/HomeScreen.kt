@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +86,6 @@ object HomeScreen : Screen() {
             var novelMode by rememberSaveable {
                 mutableStateOf(NovelStore.prefs(context).getBoolean("enabled", false))
             }
-            var bottomNavVisible by rememberSaveable { mutableStateOf(true) }
             val setNovelMode = { enabled: Boolean ->
                 novelMode = enabled
                 NovelStore.prefs(context).edit().putBoolean("enabled", enabled).apply()
@@ -106,7 +103,6 @@ object HomeScreen : Screen() {
                 LaunchedEffect(navigationSuiteState, tabletUi) {
                     if (tabletUi) navigationSuiteState.show()
                     showBottomNavEvent.receiveAsFlow().collectLatest { show ->
-                        bottomNavVisible = show
                         if (tabletUi || show) {
                             navigationSuiteState.show()
                         } else {
@@ -115,16 +111,8 @@ object HomeScreen : Screen() {
                     }
                 }
 
-                if (novelMode) {
-                    Column {
-                        NovelLibrary(modifier = Modifier.weight(1f))
-                        ModeSwitch(
-                            novelMode = true,
-                            onChange = setNovelMode,
-                            modifier = Modifier.navigationBarsPadding(),
-                        )
-                    }
-                } else {
+                val modeSwitch: @Composable () -> Unit = { ModeSwitch(novelMode, setNovelMode) }
+                CompositionLocalProvider(LocalModeSwitch provides modeSwitch) {
                     NavigationSuiteScaffold(
                         navigationSuiteType = navigationSuiteType,
                         state = navigationSuiteState,
@@ -137,25 +125,20 @@ object HomeScreen : Screen() {
                             TABS.fastForEach { NavigationSuiteItem(it, navigationSuiteType) }
                         },
                     ) {
-                        Column {
-                            Box(modifier = Modifier.weight(1f)) {
-                                AnimatedContent(
-                                    targetState = tabNavigator.current,
-                                    transitionSpec = {
-                                        materialFadeThroughIn(
-                                            initialScale = 1f,
-                                            durationMillis = TabFadeDuration,
-                                        ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
-                                    },
-                                    label = "tabContent",
-                                ) {
-                                    tabNavigator.saveableState(key = "currentTab", it) {
-                                        it.Content()
-                                    }
+                        Box {
+                            AnimatedContent(
+                                targetState = tabNavigator.current,
+                                transitionSpec = {
+                                    materialFadeThroughIn(initialScale = 1f, durationMillis = TabFadeDuration) togetherWith
+                                        materialFadeThroughOut(durationMillis = TabFadeDuration)
+                                },
+                                label = "tabContent",
+                            ) {
+                                if (novelMode && it == LibraryTab) {
+                                    NovelLibrary()
+                                } else {
+                                    tabNavigator.saveableState(key = "currentTab", it) { it.Content() }
                                 }
-                            }
-                            if (bottomNavVisible) {
-                                ModeSwitch(novelMode = false, onChange = setNovelMode)
                             }
                         }
                     }
