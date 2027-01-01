@@ -42,6 +42,13 @@ class UiPreferences(
     val customThemes: Preference<String> = preferenceStore.getString("pref_custom_themes", "")
 
     val customThemeActive: Preference<String> = preferenceStore.getString("pref_custom_theme_active", "")
+    // File font disimpan lokal, jadi tidak ikut backup
+    val customFontFile: Preference<String> =
+        preferenceStore.getString(Preference.appStateKey("custom_font_file"), "")
+
+    val customFontName: Preference<String> =
+        preferenceStore.getString(Preference.appStateKey("custom_font_name"), "")
+
     val relativeTime: Preference<Boolean> = preferenceStore.getBoolean("relative_time_v2", true)
 
     val dateFormat: Preference<String> = preferenceStore.getString("app_date_format", "")
