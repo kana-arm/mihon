@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +73,14 @@ fun MangaChapterListItem(
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
+    number: String? = null,
+    isReading: Boolean = false,
 ) {
+    val titleColor = if (read && !isReading) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
     val start = getSwipeAction(
         action = chapterSwipeStartAction,
         read = read,
@@ -98,18 +107,35 @@ fun MangaChapterListItem(
     ) {
         Row(
             modifier = modifier
+                .padding(horizontal = 8.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(
+                    if (isReading) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
+                )
                 .selectedBackground(selected)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick,
                 )
                 .padding(
-                    start = 16.dp,
+                    start = 8.dp,
                     top = if (thumbnail != null) 4.dp else 12.dp,
-                    end = 8.dp,
+                    end = 0.dp,
                     bottom = if (thumbnail != null) 4.dp else 12.dp,
                 ),
         ) {
+            if (number != null) {
+                Text(
+                    text = number,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = titleColor,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .width(44.dp),
+                )
+            }
+
             if (thumbnail != null) {
                 AsyncImage(
                     model = thumbnail,
@@ -161,7 +187,7 @@ fun MangaChapterListItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { textHeight = it.size.height },
-                        color = LocalContentColor.current.copy(alpha = if (read) DISABLED_ALPHA else 1f),
+                        color = titleColor,
                     )
                 }
 
@@ -169,7 +195,7 @@ fun MangaChapterListItem(
                     val subtitleStyle = MaterialTheme.typography.bodySmall
                         .merge(
                             color = LocalContentColor.current
-                                .copy(alpha = if (read) DISABLED_ALPHA else SECONDARY_ALPHA),
+                                .copy(alpha = SECONDARY_ALPHA),
                         )
                     ProvideTextStyle(value = subtitleStyle) {
                         if (date != null) {
@@ -198,6 +224,17 @@ fun MangaChapterListItem(
                         }
                     }
                 }
+            }
+
+            if (isReading) {
+                Text(
+                    text = stringResource(MR.strings.reading),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .padding(horizontal = 4.dp),
+                )
             }
 
             ChapterDownloadIndicator(
