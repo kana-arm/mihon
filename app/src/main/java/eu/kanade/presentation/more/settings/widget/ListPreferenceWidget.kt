@@ -65,6 +65,7 @@ fun <T> ListPreferenceDialog(
     onValueChange: (T) -> Unit,
     onDismissRequest: () -> Unit,
     message: String? = null,
+    extraButton: @Composable (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -95,11 +96,17 @@ fun <T> ListPreferenceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(text = stringResource(MR.strings.action_cancel))
-            }
+            extraButton?.invoke() ?: CancelButton(onDismissRequest)
         },
+        dismissButton = extraButton?.let { { CancelButton(onDismissRequest) } },
     )
+}
+
+@Composable
+private fun CancelButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Text(text = stringResource(MR.strings.action_cancel))
+    }
 }
 
 @Composable
