@@ -657,11 +657,13 @@ class MangaViewModel(
     }
 
     /**
-     * Returns the next unread chapter or null if everything is read.
+     * Returns the chapter to resume: the furthest one with reading progress,
+     * or the one after it if that one is finished.
      */
     fun getNextUnreadChapter(): Chapter? {
         val successState = successState ?: return null
-        return successState.chapters.getNextUnread(successState.manga, successState.downloadedOnly)
+        val allowDownloadedOnly = successState.downloadedOnly && !successState.manga.isLocal()
+        return successState.chapters.findResumeChapter(allowDownloadedOnly)
     }
 
     private fun getUnreadChapters(): List<Chapter> {
@@ -1157,6 +1159,14 @@ class MangaViewModel(
                 chapters.fastAny { it.chapter.read }
             }
 
+            val readingChapterId by lazy {
+                if (chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0L }) {
+                    chapters.findResumeChapter(downloadedOnly && !manga.isLocal())?.id
+                } else {
+                    null
+                }
+            }
+
             val missingChapterCount by lazy {
                 if (hideMissingChapters) return@lazy 0
                 processedChapters.fastMap { it.chapter.chapterNumber }.missingChaptersCount()
@@ -1217,6 +1227,20 @@ class MangaViewModel(
             }
         }
     }
+}
+
+private fun List<ChapterList.Item>.findResumeChapter(downloadedOnly: Boolean): Chapter? {
+    // Higher sourceOrder means an older chapter
+    val ordered = sortedByDescending { it.chapter.sourceOrder }
+    val last = ordered.indexOfLast { it.chapter.read || it.chapter.lastPageRead > 0L }
+    val current = ordered.getOrNull(last)?.chapter
+    val candidates = when {
+        current == null -> ordered
+        !current.read -> ordered.drop(last)
+        else -> ordered.drop(last + 1)
+            .filter { !current.isRecognizedNumber || it.chapter.chapterNumber != current.chapterNumber }
+    }
+    return candidates.firstOrNull { !downloadedOnly || it.isDownloaded }?.chapter
 }
 
 @Immutable
