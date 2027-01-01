@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
 import eu.kanade.presentation.theme.colorscheme.CatppuccinColorScheme
@@ -65,7 +66,16 @@ private fun BaseTachiyomiTheme(
 ) {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
+    val fontFile = if (LocalInspectionMode.current) {
+        ""
+    } else {
+        val uiPreferences = remember { context.appGraph.uiPreferences }
+        val saved by uiPreferences.customFontFile.collectAsState()
+        saved
+    }
+    val typography = remember(fontFile) { customTypography(context, fontFile) }
     MaterialExpressiveTheme(
+        typography = typography,
         colorScheme = remember(appTheme, isDark, isAmoled, customTheme) {
             getThemeColorScheme(
                 context = context,
