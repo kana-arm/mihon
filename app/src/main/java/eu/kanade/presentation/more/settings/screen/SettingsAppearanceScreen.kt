@@ -2,7 +2,17 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,8 +22,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
@@ -21,7 +34,6 @@ import eu.kanade.domain.ui.model.TimeFormat
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
-import eu.kanade.presentation.more.settings.widget.ListPreferenceDialog
 import eu.kanade.presentation.theme.importCustomFont
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.util.system.toast
@@ -35,6 +47,8 @@ import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.AppLanguageRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Delete
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -135,18 +149,60 @@ data object SettingsAppearanceScreen : SearchableSettings {
 
         if (showFontDialog) {
             // Font yang pernah diimpor tetap tersimpan walau sedang pakai bawaan
-            val storedFont = remember { File(context.filesDir, "fonts").listFiles()?.firstOrNull()?.name }
-            val entries = buildMap {
-                put("", stringResource(MR.strings.label_default))
-                if (storedFont != null) put(storedFont, customFontName)
-            }
-            ListPreferenceDialog(
-                title = stringResource(MR.strings.pref_custom_font),
-                value = customFontFile,
-                entries = entries,
-                onValueChange = { uiPreferences.customFontFile.set(it) },
+            val fontDir = remember { File(context.filesDir, "fonts") }
+            var storedFonts by remember { mutableStateOf(fontDir.list()?.toList().orEmpty()) }
+            AlertDialog(
                 onDismissRequest = { showFontDialog = false },
-                extraButton = {
+                title = { Text(text = stringResource(MR.strings.pref_custom_font)) },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        (listOf("") + storedFonts).forEach { file ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        uiPreferences.customFontFile.set(file)
+                                        showFontDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = customFontFile == file, onClick = null)
+                                Text(
+                                    text = when {
+                                        file.isEmpty() -> stringResource(MR.strings.label_default)
+                                        storedFonts.size == 1 -> customFontName
+                                        else -> file
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                                if (file.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            if (File(fontDir, file).delete()) {
+                                                if (customFontFile == file) uiPreferences.customFontFile.set("")
+                                                storedFonts = storedFonts - file
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.Delete,
+                                            contentDescription = stringResource(MR.strings.action_delete),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showFontDialog = false }) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                },
+                confirmButton = {
                     TextButton(
                         onClick = {
                             showFontDialog = false
