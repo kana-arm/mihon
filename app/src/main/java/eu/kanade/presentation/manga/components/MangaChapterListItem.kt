@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -73,13 +72,12 @@ fun MangaChapterListItem(
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
-    number: String? = null,
     isReading: Boolean = false,
 ) {
-    val titleColor = if (read && !isReading) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
+    val titleColor = if (read || isReading) {
         MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f)
     }
     val start = getSwipeAction(
         action = chapterSwipeStartAction,
@@ -120,22 +118,10 @@ fun MangaChapterListItem(
                 .padding(
                     start = 8.dp,
                     top = if (thumbnail != null) 4.dp else 12.dp,
-                    end = 0.dp,
+                    end = 8.dp,
                     bottom = if (thumbnail != null) 4.dp else 12.dp,
                 ),
         ) {
-            if (number != null) {
-                Text(
-                    text = number,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = titleColor,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .width(44.dp),
-                )
-            }
-
             if (thumbnail != null) {
                 AsyncImage(
                     model = thumbnail,
@@ -229,21 +215,16 @@ fun MangaChapterListItem(
             if (isReading) {
                 Text(
                     text = stringResource(MR.strings.reading),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .align(Alignment.CenterVertically)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = 8.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
-
-            ChapterDownloadIndicator(
-                enabled = downloadIndicatorEnabled,
-                modifier = Modifier.padding(start = 4.dp),
-                downloadStateProvider = downloadStateProvider,
-                downloadProgressProvider = downloadProgressProvider,
-                onClick = { onDownloadClick?.invoke(it) },
-            )
         }
     }
 }
