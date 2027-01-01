@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import eu.kanade.presentation.reader.ChapterListIcon
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
@@ -20,6 +21,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun ReaderBottomBar(
+    onClickChapterList: () -> Unit,
     readingMode: ReadingMode,
     onClickReadingMode: () -> Unit,
     orientation: ReaderOrientation,
@@ -35,6 +37,13 @@ fun ReaderBottomBar(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconButton(onClick = onClickChapterList) {
+            Icon(
+                imageVector = ChapterListIcon,
+                contentDescription = stringResource(MR.strings.chapters),
+            )
+        }
+
         IconButton(onClick = onClickReadingMode) {
             Icon(
                 imageVector = readingMode.icon,

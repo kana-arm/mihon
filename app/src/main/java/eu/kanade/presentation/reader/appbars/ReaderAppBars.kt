@@ -79,6 +79,7 @@ fun ReaderAppBars(
     onStartAutoScroll: () -> Unit,
     onAutoScrollSlower: () -> Unit,
 
+    onClickChapterList: () -> Unit,
     readingMode: ReadingMode,
     onClickReadingMode: () -> Unit,
     orientation: ReaderOrientation,
@@ -214,6 +215,7 @@ fun ReaderAppBars(
                         .background(backgroundColor)
                         .padding(horizontal = MaterialTheme.padding.small)
                         .windowInsetsPadding(WindowInsets.navigationBars),
+                    onClickChapterList = onClickChapterList,
                     readingMode = readingMode,
                     onClickReadingMode = onClickReadingMode,
                     orientation = orientation,
