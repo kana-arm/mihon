@@ -823,13 +823,12 @@ private fun LazyListScope.sharedChapterItems(
                     } else {
                         item.chapter.name
                     },
+                    // toString() is ISO-8601, so this works for both kotlin.time and java.time Instant
                     date = item.chapter.dateUpload
-                        .takeIf { it > 0L }
-                        ?.let {
-                            Instant.ofEpochMilli(it)
-                                .atZone(ZoneId.systemDefault())
-                                .format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
-                        },
+                        ?.let { Instant.parse(it.toString()) }
+                        ?.takeIf { it.toEpochMilli() > 0L }
+                        ?.atZone(ZoneId.systemDefault())
+                        ?.format(DateTimeFormatter.ofPattern("MMM d, yyyy")),
                     number = if (item.chapter.isRecognizedNumber) {
                         formatChapterNumber(item.chapter.chapterNumber)
                     } else {
