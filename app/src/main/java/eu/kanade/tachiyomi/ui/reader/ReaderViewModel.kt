@@ -937,6 +937,55 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.Settings) }
     }
 
+    fun openChapterListDialog() {
+        val manga = manga ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val all = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
+            val visible = if (basePreferences.downloadedOnly.get()) {
+                all.filterDownloaded(manga, downloadCache)
+            } else {
+                all
+            }
+            val chapters = visible.sortedWith(getChapterSort(manga, sortDescending = true))
+            mutableState.update { it.copy(dialog = Dialog.ChapterList(chapters)) }
+        }
+    }
+
+    /**
+     * Loads the chapter picked from the chapter list. Returns the page to show, or null if nothing changed.
+     */
+    suspend fun loadChapterFromList(id: Long): Int? {
+        if (getCurrentChapter()?.chapter?.id == id) return null
+        val previousId = chapterId
+        val previousPage = chapterPageIndex
+
+        updateHistory()
+        restartReadTimer()
+
+        var target = chapterList.find { it.chapter.id == id }
+        if (target == null) {
+            // Hidden by the reader's skip settings, so rebuild the list around it
+            chapterId = id
+            target = withContext(Dispatchers.IO) {
+                runCatching { loadChapterList() }.getOrNull()
+                    ?.also { list -> if (list.any { it.chapter.id == id }) chapterList = list }
+                    ?.find { it.chapter.id == id }
+            }
+            chapterId = previousId
+        }
+        if (target == null) return null
+
+        val page = if (target.chapter.read) 0 else target.chapter.lastPageRead.toInt()
+        chapterPageIndex = page
+        loadAdjacent(target)
+
+        if (getCurrentChapter()?.chapter?.id != id) {
+            chapterPageIndex = previousPage
+            return null
+        }
+        return page
+    }
+
     fun closeDialog() {
         mutableState.update { it.copy(dialog = null) }
     }
@@ -1114,6 +1163,7 @@ class ReaderViewModel(
 
     sealed interface Dialog {
         data object Settings : Dialog
+        data class ChapterList(val chapters: List<Chapter>) : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
         data class PageActions(val page: ReaderPage) : Dialog

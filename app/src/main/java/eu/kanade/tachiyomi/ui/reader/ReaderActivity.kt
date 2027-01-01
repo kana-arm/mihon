@@ -71,6 +71,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.presentation.reader.ChapterListSheet
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.ReaderContentOverlay
@@ -329,6 +330,20 @@ class ReaderActivity : BaseActivity() {
 
             val onDismissRequest = viewModel::closeDialog
             when (val dialog = state.dialog) {
+                is ReaderViewModel.Dialog.ChapterList -> {
+                    ChapterListSheet(
+                        manga = state.manga,
+                        chapters = dialog.chapters,
+                        currentChapterId = state.currentChapter?.chapter?.id,
+                        onDismissRequest = onDismissRequest,
+                        onClickChapter = { chapter ->
+                            onDismissRequest()
+                            lifecycleScope.launch {
+                                viewModel.loadChapterFromList(chapter.id)?.let(::moveToPageIndex)
+                            }
+                        },
+                    )
+                }
                 is ReaderViewModel.Dialog.Settings -> {
                     ReaderSettingsDialog(
                         onDismissRequest = onDismissRequest,
@@ -735,6 +750,7 @@ class ReaderActivity : BaseActivity() {
             onStartAutoScroll = ::startAutoScroll,
             onAutoScrollSlower = { changeAutoScrollInterval(1) },
 
+            onClickChapterList = viewModel::openChapterListDialog,
             readingMode = ReadingMode.fromPreference(
                 viewModel.getMangaReadingMode(resolveDefault = false),
             ),
