@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -15,9 +16,12 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -25,15 +29,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +59,7 @@ import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastMap
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
+import eu.kanade.presentation.manga.components.ChapterSearchField
 import eu.kanade.presentation.manga.components.ExpandableMangaDescription
 import eu.kanade.presentation.manga.components.MangaActionRow
 import eu.kanade.presentation.manga.components.MangaBottomActionMenu
@@ -70,6 +76,8 @@ import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.datetime.LocalDate
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.CheckBoxOutlineBlank
+import mihon.icons.materialsymbols.roundedfilled.CheckBox
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -275,6 +283,7 @@ private fun MangaScreenSmallImpl(
 ) {
     val chapterListState = rememberLazyListState()
     var chapterQuery by rememberSaveable { mutableStateOf("") }
+    var selectMode by rememberSaveable { mutableStateOf(false) }
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -284,8 +293,14 @@ private fun MangaScreenSmallImpl(
         )
     }
 
-    BackHandler(enabled = isAnySelected) {
+    BackHandler(enabled = isAnySelected || selectMode) {
+        selectMode = false
         onAllChapterSelected(false)
+    }
+
+    // Leave select mode once the selection is cleared
+    LaunchedEffect(isAnySelected) {
+        if (!isAnySelected) selectMode = false
     }
 
     Scaffold(
@@ -436,6 +451,15 @@ private fun MangaScreenSmallImpl(
                             chapterCount = chapters.size,
                             query = chapterQuery,
                             onQueryChange = { chapterQuery = it },
+                            selecting = selectMode || isAnySelected,
+                            onClickSelect = {
+                                if (selectMode || isAnySelected) {
+                                    selectMode = false
+                                    onAllChapterSelected(false)
+                                } else {
+                                    selectMode = true
+                                }
+                            },
                             onClick = onFilterClicked,
                         )
                     }
@@ -443,7 +467,7 @@ private fun MangaScreenSmallImpl(
                     sharedChapterItems(
                         manga = state.manga,
                         chapters = listItem.filterByQuery(chapterQuery),
-                        isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
+                        isAnyChapterSelected = state.selectedChapters.isNotEmpty() || selectMode,
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
                         onChapterClicked = onChapterClicked,
@@ -526,9 +550,16 @@ fun MangaScreenLargeImpl(
 
     val chapterListState = rememberLazyListState()
     var chapterQuery by rememberSaveable { mutableStateOf("") }
+    var selectMode by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = isAnySelected) {
+    BackHandler(enabled = isAnySelected || selectMode) {
+        selectMode = false
         onAllChapterSelected(false)
+    }
+
+    // Leave select mode once the selection is cleared
+    LaunchedEffect(isAnySelected) {
+        if (!isAnySelected) selectMode = false
     }
 
     Scaffold(
@@ -666,6 +697,15 @@ fun MangaScreenLargeImpl(
                                     chapterCount = chapters.size,
                                     query = chapterQuery,
                                     onQueryChange = { chapterQuery = it },
+                                    selecting = selectMode || isAnySelected,
+                                    onClickSelect = {
+                                        if (selectMode || isAnySelected) {
+                                            selectMode = false
+                                            onAllChapterSelected(false)
+                                        } else {
+                                            selectMode = true
+                                        }
+                                    },
                                     onClick = onFilterButtonClicked,
                                 )
                             }
@@ -673,7 +713,7 @@ fun MangaScreenLargeImpl(
                             sharedChapterItems(
                                 manga = state.manga,
                                 chapters = listItem.filterByQuery(chapterQuery),
-                                isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
+                                isAnyChapterSelected = state.selectedChapters.isNotEmpty() || selectMode,
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,
                                 onChapterClicked = onChapterClicked,
@@ -706,38 +746,51 @@ private fun List<ChapterList>.filterByQuery(query: String): List<ChapterList> {
 
 @Composable
 private fun ChapterSearchHeader(
-    enabled: Boolean,
     chapterCount: Int,
     query: String,
     onQueryChange: (String) -> Unit,
+    selecting: Boolean,
+    onClickSelect: () -> Unit,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(
+        Text(
+            text = pluralStringResource(MR.plurals.manga_num_chapters, count = chapterCount, chapterCount),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .fillMaxWidth()
                 .clickable(enabled = enabled, onClick = onClick)
                 .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(MR.strings.chapters),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = pluralStringResource(MR.plurals.manga_num_chapters, count = chapterCount, chapterCount),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(text = stringResource(MR.strings.action_search_hint)) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
         )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChapterSearchField(
+                query = query,
+                onQueryChange = onQueryChange,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(
+                onClick = onClickSelect,
+                modifier = Modifier.height(40.dp),
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = if (selecting) {
+                        MaterialSymbols.RoundedFilled.CheckBox
+                    } else {
+                        MaterialSymbols.Rounded.CheckBoxOutlineBlank
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = stringResource(MR.strings.action_select))
+            }
+        }
     }
 }
 
@@ -829,11 +882,6 @@ private fun LazyListScope.sharedChapterItems(
                         ?.takeIf { it.toEpochMilli() > 0L }
                         ?.atZone(ZoneId.systemDefault())
                         ?.format(DateTimeFormatter.ofPattern("MMM d, yyyy")),
-                    number = if (item.chapter.isRecognizedNumber) {
-                        formatChapterNumber(item.chapter.chapterNumber)
-                    } else {
-                        "-"
-                    },
                     isReading = item.id == readingChapterId,
                     readProgress = item.chapter.lastPageRead
                         .takeIf { !item.chapter.read && it > 0L }
