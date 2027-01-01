@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings.widget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -42,11 +44,13 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Composable
@@ -76,6 +80,14 @@ private fun AppThemesList(
         AppTheme.entries
             .filterNot { it.titleRes == null || (it == AppTheme.MONET && !DeviceUtil.isDynamicColorAvailable) }
     }
+    val context = LocalContext.current
+    val uiPreferences = remember { context.appGraph.uiPreferences }
+    val saved by uiPreferences.customThemes.collectAsState()
+    val active by uiPreferences.customThemeActive.collectAsState()
+    val customThemes = saved.lines().filter { it.split("|").size == 3 }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var themeToDelete by remember { mutableStateOf<String?>(null) }
+
     LazyRow(
         contentPadding = PaddingValues(horizontal = PrefsHorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
@@ -113,6 +125,107 @@ private fun AppThemesList(
                 )
             }
         }
+
+        // Tema buatan pengguna
+        items(
+            items = customThemes,
+            key = { it },
+        ) { theme ->
+            ThemeColumn(label = theme.substringBefore("|")) {
+                TachiyomiTheme(
+                    appTheme = AppTheme.CUSTOM,
+                    amoled = amoled,
+                    customTheme = theme,
+                ) {
+                    AppThemePreviewItem(
+                        selected = currentTheme == AppTheme.CUSTOM && active == theme,
+                        onClick = {
+                            uiPreferences.customThemeActive.set(theme)
+                            onItemClick(AppTheme.CUSTOM)
+                        },
+                        onLongClick = { themeToDelete = theme },
+                    )
+                }
+            }
+        }
+
+        // Kartu tambah tema, warnanya mengikuti tema yang sedang dipakai
+        item(key = "add_custom_theme") {
+            ThemeColumn(label = stringResource(MR.strings.theme_custom_add)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(9f / 16f)
+                        .border(
+                            width = 4.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(17.dp),
+                        )
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .clickable { showAddDialog = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.displayMedium,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        CustomThemeAddDialog(
+            onDismissRequest = { showAddDialog = false },
+            onSave = { theme ->
+                uiPreferences.customThemes.set((customThemes - theme + theme).joinToString("\n"))
+                uiPreferences.customThemeActive.set(theme)
+                onItemClick(AppTheme.CUSTOM)
+                showAddDialog = false
+            },
+        )
+    }
+
+    themeToDelete?.let { theme ->
+        CustomThemeDeleteDialog(
+            name = theme.substringBefore("|"),
+            onDismissRequest = { themeToDelete = null },
+            onDelete = {
+                uiPreferences.customThemes.set((customThemes - theme).joinToString("\n"))
+                if (currentTheme == AppTheme.CUSTOM && active == theme) onItemClick(AppTheme.DEFAULT)
+                themeToDelete = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun ThemeColumn(
+    label: String,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(114.dp)
+            .padding(top = 8.dp),
+    ) {
+        content()
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = label,
+            modifier = Modifier
+                .fillMaxWidth()
+                .secondaryItemAlpha(),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            minLines = 2,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -120,6 +233,7 @@ private fun AppThemesList(
 fun AppThemePreviewItem(
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -137,7 +251,7 @@ fun AppThemePreviewItem(
             .padding(4.dp)
             .clip(RoundedCornerShape(13.dp))
             .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         // App Bar
         Row(
