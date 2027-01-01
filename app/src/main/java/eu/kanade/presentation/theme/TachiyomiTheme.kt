@@ -5,11 +5,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
 import eu.kanade.presentation.theme.colorscheme.CatppuccinColorScheme
+import eu.kanade.presentation.theme.colorscheme.CustomColorScheme
 import eu.kanade.presentation.theme.colorscheme.GreenAppleColorScheme
 import eu.kanade.presentation.theme.colorscheme.LavenderColorScheme
 import eu.kanade.presentation.theme.colorscheme.MidnightDuskColorScheme
@@ -25,6 +28,7 @@ import eu.kanade.presentation.theme.colorscheme.TokyoNightColorScheme
 import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
 import mihon.app.di.appGraph
+import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
 fun TachiyomiTheme(
@@ -34,9 +38,12 @@ fun TachiyomiTheme(
 ) {
     val context = LocalContext.current
     val uiPreferences = remember { context.appGraph.uiPreferences }
+    val savedTheme by uiPreferences.appTheme.collectAsState()
+    val customTheme by uiPreferences.customThemeActive.collectAsState()
     BaseTachiyomiTheme(
-        appTheme = appTheme ?: uiPreferences.appTheme.get(),
+        appTheme = appTheme ?: savedTheme,
         isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
+        customTheme = customTheme,
         content = content,
     )
 }
@@ -46,23 +53,25 @@ fun TachiyomiPreviewTheme(
     appTheme: AppTheme = AppTheme.DEFAULT,
     isAmoled: Boolean = false,
     content: @Composable () -> Unit,
-) = BaseTachiyomiTheme(appTheme, isAmoled, content)
+) = BaseTachiyomiTheme(appTheme, isAmoled, customTheme = "", content = content)
 
 @Composable
 private fun BaseTachiyomiTheme(
     appTheme: AppTheme,
     isAmoled: Boolean,
+    customTheme: String,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
     MaterialExpressiveTheme(
-        colorScheme = remember(appTheme, isDark, isAmoled) {
+        colorScheme = remember(appTheme, isDark, isAmoled, customTheme) {
             getThemeColorScheme(
                 context = context,
                 appTheme = appTheme,
                 isDark = isDark,
                 isAmoled = isAmoled,
+                customTheme = customTheme,
             )
         },
         content = content,
@@ -74,9 +83,12 @@ private fun getThemeColorScheme(
     appTheme: AppTheme,
     isDark: Boolean,
     isAmoled: Boolean,
+    customTheme: String,
 ): ColorScheme {
     val colorScheme = if (appTheme == AppTheme.MONET) {
         MonetColorScheme(context)
+    } else if (appTheme == AppTheme.CUSTOM) {
+        customColorScheme(customTheme)
     } else {
         colorSchemes.getOrDefault(appTheme, TachiyomiColorScheme)
     }
@@ -85,6 +97,14 @@ private fun getThemeColorScheme(
         isAmoled = isAmoled,
         overrideDarkSurfaceContainers = appTheme != AppTheme.MONET,
     )
+}
+
+private fun customColorScheme(theme: String): BaseColorScheme {
+    val parts = theme.split("|")
+    val main = parts.getOrNull(1)?.toLongOrNull(16)
+    val accent = parts.getOrNull(2)?.toLongOrNull(16)
+    if (main == null || accent == null) return TachiyomiColorScheme
+    return CustomColorScheme(Color(0xFF000000L or main), Color(0xFF000000L or accent))
 }
 
 private val colorSchemes: Map<AppTheme, BaseColorScheme> = mapOf(
