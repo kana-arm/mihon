@@ -147,9 +147,9 @@ fun ChapterListSheet(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (chapter.dateUpload > 0) {
+                            chapter.dateUpload?.let { uploaded ->
                                 Text(
-                                    text = dateFormat.format(Date(chapter.dateUpload)),
+                                    text = dateFormat.format(Date(uploaded.toEpochMilliseconds())),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
