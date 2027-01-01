@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+        <string name="theme_custom_add">Add theme</string>
+    <string name="theme_custom_main">Main color</string>
+    <string name="theme_custom_accent">Accent color</string>
     <string name="app_name" translatable="false">Mihon</string>
 
     <!-- Generic strings -->
