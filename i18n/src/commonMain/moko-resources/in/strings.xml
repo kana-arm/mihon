@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+        <string name="theme_custom_add">Tambah tema</string>
+    <string name="theme_custom_main">Warna utama</string>
+    <string name="theme_custom_accent">Warna aksen</string>
     <string name="categories">Kategori</string>
     <string name="manga">Entri pustaka</string>
     <string name="chapters">Bab</string>
