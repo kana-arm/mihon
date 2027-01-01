@@ -918,4 +918,9 @@
     <string name="update_check_skip_title">Lewati %s?</string>
     <string name="update_check_skip_message">Pembaruan sering kali berisi perbaikan bug dan peningkatan keamanan. Anda tidak akan lagi menerima pengingat mengenai versi ini, tetapi Anda tetap akan mendapat pemberitahuan saat versi yang lebih baru dirilis.</string>
     <string name="information_webview_crashed">WebView berhenti berfungsi dan halaman tersebut ditutup</string>
+    <string name="pref_custom_font">Font aplikasi</string>
+    <string name="pref_custom_font_import">Impor font</string>
+    <string name="pref_custom_font_import_summary">Pilih file .ttf atau .otf</string>
+    <string name="pref_custom_font_reset">Reset font</string>
+    <string name="pref_custom_font_invalid">File font tidak valid</string>
 </resources>
