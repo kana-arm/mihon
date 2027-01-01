@@ -1,7 +1,7 @@
 name: Build Tema Custom
 on:
   push:
-    branches: [tema-custom]
+    branches: [tema-custom, fitur-chapter]
   workflow_dispatch:
 
 jobs:
