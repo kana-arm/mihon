@@ -34,16 +34,17 @@ import tachiyomi.presentation.core.util.collectAsState
 fun TachiyomiTheme(
     appTheme: AppTheme? = null,
     amoled: Boolean? = null,
+    customTheme: String? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val uiPreferences = remember { context.appGraph.uiPreferences }
     val savedTheme by uiPreferences.appTheme.collectAsState()
-    val customTheme by uiPreferences.customThemeActive.collectAsState()
+    val activeCustomTheme by uiPreferences.customThemeActive.collectAsState()
     BaseTachiyomiTheme(
         appTheme = appTheme ?: savedTheme,
         isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
-        customTheme = customTheme,
+        customTheme = customTheme ?: activeCustomTheme,
         content = content,
     )
 }
