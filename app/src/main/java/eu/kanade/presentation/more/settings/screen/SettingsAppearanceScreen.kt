@@ -157,10 +157,18 @@ data object SettingsAppearanceScreen : SearchableSettings {
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         (listOf("") + storedFonts).forEach { file ->
+                            val label = when {
+                                file.isEmpty() -> stringResource(MR.strings.label_default)
+                                "__" in file -> file.substringAfter("__")
+                                // Font yang diimpor sebelum perubahan ini
+                                customFontFile == file || storedFonts.size == 1 -> customFontName
+                                else -> file
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        if (file.isNotEmpty()) uiPreferences.customFontName.set(label)
                                         uiPreferences.customFontFile.set(file)
                                         showFontDialog = false
                                     }
@@ -169,11 +177,7 @@ data object SettingsAppearanceScreen : SearchableSettings {
                             ) {
                                 RadioButton(selected = customFontFile == file, onClick = null)
                                 Text(
-                                    text = when {
-                                        file.isEmpty() -> stringResource(MR.strings.label_default)
-                                        storedFonts.size == 1 -> customFontName
-                                        else -> file
-                                    },
+                                    text = label,
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(horizontal = 16.dp, vertical = 8.dp),
