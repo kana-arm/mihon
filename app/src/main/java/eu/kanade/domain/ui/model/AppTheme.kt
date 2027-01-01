@@ -20,6 +20,9 @@ enum class AppTheme(val titleRes: StringResource?) {
     TOKYONIGHT(MR.strings.theme_tokyonight),
     MONOCHROME(MR.strings.theme_monochrome),
 
+    // Tidak tampil di daftar bawaan, dipilih lewat CustomThemeWidget
+    CUSTOM(null),
+
     // Deprecated
     DARK_BLUE(null),
     HOT_PINK(null),
