@@ -48,7 +48,9 @@ fun importCustomFont(context: Context, uri: Uri): Pair<String, String>? {
 
     val dir = File(context.filesDir, FONT_DIR).apply { mkdirs() }
     // Nama unik supaya tema langsung diperbarui saat font diganti
-    val target = File(dir, "font_${System.currentTimeMillis()}.$extension")
+    // Nama asli ikut disimpan di nama file supaya tiap font bisa dikenali di daftar
+    val savedName = name.substringBeforeLast('.').replace('/', '_').take(60) + ".$extension"
+    val target = File(dir, "${System.currentTimeMillis()}__$savedName")
     val copied = runCatching {
         context.contentResolver.openInputStream(uri)!!.use { input ->
             target.outputStream().use { input.copyTo(it) }
@@ -58,7 +60,8 @@ fun importCustomFont(context: Context, uri: Uri): Pair<String, String>? {
         target.delete()
         return null
     }
-    dir.listFiles()?.filter { it != target }?.forEach { it.delete() }
+    // Hanya salinan lama dari font yang sama yang dihapus
+    dir.listFiles()?.filter { it != target && it.name.endsWith("__$savedName") }?.forEach { it.delete() }
     return target.name to name
 }
 
