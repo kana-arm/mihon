@@ -14,6 +14,7 @@ import eu.kanade.domain.ui.model.TimeFormat
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.presentation.more.settings.widget.CustomThemeWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.datetime.TimeZoneContext
@@ -76,6 +77,8 @@ data object SettingsAppearanceScreen : SearchableSettings {
                             amoled = amoled,
                             onItemClick = { appThemePref.set(it) },
                         )
+
+                        CustomThemeWidget(uiPreferences = uiPreferences)
                     }
                 },
                 Preference.PreferenceItem.SwitchPreference(
