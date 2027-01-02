@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.manga
 import eu.kanade.presentation.manga.components.LocalSourceSwitchAction
 import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -260,9 +261,20 @@ fun MangaScreen(
                 }
             val manga by vm.state.collectAsStateWithLifecycle()
             if (manga != null) {
+                var cropUri by remember { mutableStateOf<Uri?>(null) }
                 val getContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
                     if (it == null) return@rememberLauncherForActivityResult
-                    vm.editCover(context, it)
+                    cropUri = it
+                }
+                cropUri?.let { uri ->
+                    CoverCropDialog(
+                        uri = uri,
+                        onDismissRequest = { cropUri = null },
+                        onCropped = {
+                            cropUri = null
+                            vm.editCover(context, it)
+                        },
+                    )
                 }
                 val requestStoragePermission =
                     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
