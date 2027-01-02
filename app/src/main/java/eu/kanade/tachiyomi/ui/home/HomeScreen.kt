@@ -1,5 +1,10 @@
 package eu.kanade.tachiyomi.ui.home
 
+import eu.kanade.tachiyomi.ui.browse.source.CombinedScreen
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
@@ -146,6 +151,8 @@ fun HomeScreen() {
         NavigationSuiteType.NavigationBar
     }
     val navigationSuiteState = rememberNavigationSuiteScaffoldState()
+    // The first tab shows either the home page or the library
+    var showHome by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(navigationSuiteState, tabletUi) {
         if (tabletUi) navigationSuiteState.show()
     }
@@ -167,10 +174,11 @@ fun HomeScreen() {
         ),
         navigationItemVerticalArrangement = Arrangement.Center,
         navigationItems = {
-            TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, navigationSuiteType) }
+            TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, navigationSuiteType, showHome) }
         },
     ) {
         val tabStateHolder = rememberSaveableStateHolder()
+        val modeStateHolder = rememberSaveableStateHolder()
         NavigatorDisplay(
             navigator = tabNavigator,
             entryDecorators = listOf(
@@ -186,7 +194,12 @@ fun HomeScreen() {
             predictivePopTransitionSpec = { predictiveBackPop() },
             entryProvider = entryProvider {
                 entry<TopLevelRoute.Library> {
-                    LibraryTab()
+                    HomeModeSwitch(isHome = showHome, onChange = { showHome = it }) {
+                        // Keep the scroll position of both pages when switching
+                        modeStateHolder.SaveableStateProvider("home_mode_$showHome") {
+                            if (showHome) CombinedScreen() else LibraryTab()
+                        }
+                    }
                 }
 
                 entry<TopLevelRoute.Updates> {
@@ -211,6 +224,7 @@ fun HomeScreen() {
     ResultEffect<TabEvent> {
         val route = when (it) {
             is TabEvent.Library -> {
+                showHome = false
                 if (it.query != null) resultEventBus.sendResult(LibrarySearchEvent(it.query))
                 TopLevelRoute.Library
             }
@@ -238,10 +252,15 @@ private fun NavigationSuiteItem(
     tab: TopLevelRoute,
     tabNavigator: Navigator,
     navigationSuiteType: NavigationSuiteType,
+    showHome: Boolean,
 ) {
     val resultEventBus = LocalResultEventBus.current
     val selected = tabNavigator.current == tab
-    val options = tab.options(selected)
+    val options = if (tab == TopLevelRoute.Library && showHome) {
+        TabOptions(title = stringResource(MR.strings.label_home), icon = rememberVectorPainter(HomeIcon))
+    } else {
+        tab.options(selected)
+    }
 
     NavigationSuiteItem(
         navigationSuiteType = navigationSuiteType,
