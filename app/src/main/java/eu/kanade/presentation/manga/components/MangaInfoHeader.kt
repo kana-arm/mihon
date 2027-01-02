@@ -301,7 +301,7 @@ fun ExpandableMangaDescription(
                         },
                     )
                 }
-                // Every tag is 1/5 of the row wide, and each row is centered
+                // Every tag is 1/5 of the row wide, starting from the left
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -312,7 +312,7 @@ fun ExpandableMangaDescription(
                     val tagWidth = (maxWidth - gap * 4) / 5 - 0.5.dp
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
                         maxItemsInEachRow = 5,
                     ) {
                         tags.forEach {
