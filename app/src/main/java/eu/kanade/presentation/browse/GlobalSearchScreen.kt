@@ -32,6 +32,8 @@ import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.library.components.MangaCompactGridItem
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GENRE_PREFIX
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.PERSON_PREFIX
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SOURCE_PREFIX
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
@@ -58,10 +60,14 @@ fun GlobalSearchScreen(
     onClickItem: (Manga) -> Unit,
     onLongClickItem: (Manga) -> Unit,
 ) {
+    val query = state.searchQuery.orEmpty()
+    // These searches show one merged grid; the marker itself is hidden from the toolbar
+    val gridPrefix = listOf(GENRE_PREFIX, PERSON_PREFIX, SOURCE_PREFIX).firstOrNull { query.startsWith(it) }
+
     Scaffold(
         topBar = { scrollBehavior ->
             GlobalSearchToolbar(
-                searchQuery = state.searchQuery,
+                searchQuery = gridPrefix?.let { query.removePrefix(it) } ?: state.searchQuery,
                 progress = state.progress,
                 total = state.total,
                 navigateUp = navigateUp,
@@ -76,10 +82,11 @@ fun GlobalSearchScreen(
             )
         },
     ) { paddingValues ->
-        // Genre results are one merged grid, like Home
-        if (state.searchQuery?.startsWith(GENRE_PREFIX) == true) {
+        // Genre, author, illustrator and source results are one merged grid, like Home
+        if (gridPrefix != null) {
             GenreGridContent(
                 items = state.items,
+                onlySource = query.removePrefix(SOURCE_PREFIX).takeIf { gridPrefix == SOURCE_PREFIX },
                 loading = state.progress < state.total,
                 contentPadding = paddingValues,
                 getManga = getManga,
@@ -168,12 +175,25 @@ private fun mergeTitles(items: Map<Source, SearchItemResult>): List<GenreTitle> 
 @Composable
 private fun GenreGridContent(
     items: Map<Source, SearchItemResult>,
+    onlySource: String?,
     loading: Boolean,
     contentPadding: PaddingValues,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickItem: (Manga) -> Unit,
 ) {
-    val titles = remember(items) { mergeTitles(items) }
+    val titles = remember(items, onlySource) {
+        val merged = mergeTitles(items)
+        if (onlySource == null) {
+            merged
+        } else {
+            // Only this source's titles, with it selected first; other sources stay as choices
+            merged
+                .filter { title -> title.entries.any { it.source.name == onlySource } }
+                .map { title ->
+                    title.copy(entries = title.entries.sortedByDescending { it.source.name == onlySource })
+                }
+        }
+    }
     var chosenSources by remember { mutableStateOf(emptyMap<String, Long>()) }
     var sheetKey by remember { mutableStateOf<String?>(null) }
 
