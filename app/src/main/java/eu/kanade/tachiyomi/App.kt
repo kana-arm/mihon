@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.Application
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -8,8 +9,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Bundle
 import android.webkit.WebView
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -144,6 +148,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         setupNotificationChannels()
+        useEnglishOnFreshInstall()
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
@@ -202,6 +207,33 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+    }
+
+    /** A new install starts in English. Updates and languages picked later are left alone. */
+    private fun useEnglishOnFreshInstall() {
+        val preferences = PreferenceManager.getDefaultSharedPreferences(this)
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (preferences.contains("default_locale_applied") || info.firstInstallTime != info.lastUpdateTime) return
+
+        // The locale can only be set reliably once an activity exists
+        registerActivityLifecycleCallbacks(
+            object : ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                    unregisterActivityLifecycleCallbacks(this)
+                    preferences.edit().putBoolean("default_locale_applied", true).apply()
+                    if (AppCompatDelegate.getApplicationLocales().isEmpty) {
+                        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("en"))
+                    }
+                }
+
+                override fun onActivityStarted(activity: Activity) = Unit
+                override fun onActivityResumed(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivityStopped(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            },
+        )
     }
 
     private fun initializeMigrator() {
