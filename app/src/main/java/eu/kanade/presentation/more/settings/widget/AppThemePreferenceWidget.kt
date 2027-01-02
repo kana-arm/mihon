@@ -87,6 +87,7 @@ private fun AppThemesList(
     val customThemes = saved.lines().filter { it.split("|").size == 3 }
     var showAddDialog by remember { mutableStateOf(false) }
     var themeToDelete by remember { mutableStateOf<String?>(null) }
+    var themeToEdit by remember { mutableStateOf<String?>(null) }
 
     LazyRow(
         contentPadding = PaddingValues(horizontal = PrefsHorizontalPadding),
@@ -197,6 +198,24 @@ private fun AppThemesList(
                 uiPreferences.customThemes.set((customThemes - theme).joinToString("\n"))
                 if (currentTheme == AppTheme.CUSTOM && active == theme) onItemClick(AppTheme.DEFAULT)
                 themeToDelete = null
+            },
+            onEdit = {
+                themeToEdit = theme
+                themeToDelete = null
+            },
+        )
+    }
+
+    themeToEdit?.let { old ->
+        CustomThemeAddDialog(
+            initial = old,
+            onDismissRequest = { themeToEdit = null },
+            onSave = { theme ->
+                // Keeps its place in the list
+                val updated = customThemes.map { if (it == old) theme else it }.distinct()
+                uiPreferences.customThemes.set(updated.joinToString("\n"))
+                if (active == old) uiPreferences.customThemeActive.set(theme)
+                themeToEdit = null
             },
         )
     }
