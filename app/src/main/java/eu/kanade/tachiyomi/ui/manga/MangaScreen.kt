@@ -41,7 +41,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSearchEvent
-import eu.kanade.tachiyomi.ui.home.TabEvent
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GENRE_PREFIX
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.launchOrToast
@@ -55,7 +55,6 @@ import logcat.LogPriority
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.GlobalSearchRoute
-import mihon.core.navigation.HomeRoute
 import mihon.core.navigation.LocalAssistUrl
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaNotesRoute
@@ -163,7 +162,18 @@ fun MangaScreen(
             onFilterButtonClicked = viewModel::showSettingsDialog,
             onRefresh = viewModel::fetchAllFromSource,
             onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
-            onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },
+            onSearch = { query, global ->
+                // Tapping the source name opens that source's catalogue
+                if (!global && query == successState.sourceName && !successState.source.isLocalOrStub()) {
+                    if (navigator.previous is BrowseSourceRoute) {
+                        navigator.pop()
+                    } else {
+                        navigator.push(BrowseSourceRoute(successState.source.id, null))
+                    }
+                } else {
+                    performSearch(navigator, resultEventBus, query, global)
+                }
+            },
             onCoverClicked = viewModel::showCoverDialog,
             onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
             onDownloadActionClicked = viewModel::runDownloadAction.takeIf { !successState.source.isLocalOrStub() },
@@ -384,14 +394,11 @@ private fun performSearch(
     }
 
     when (navigator.previous) {
-        is HomeRoute -> {
-            navigator.pop()
-            resultEventBus.sendResult<TabEvent>(TabEvent.Library(query = query))
-        }
         is BrowseSourceRoute -> {
             navigator.pop()
             resultEventBus.sendResult(BrowseSearchEvent(query))
         }
+        else -> navigator.push(GlobalSearchRoute(query))
     }
 }
 
@@ -410,7 +417,7 @@ private fun performGenreSearch(
         navigator.pop()
         resultEventBus.sendResult(BrowseSearchEvent(genreName, genre = true))
     } else {
-        performSearch(navigator, resultEventBus, genreName, global = false)
+        navigator.push(GlobalSearchRoute(GENRE_PREFIX + genreName))
     }
 }
 
