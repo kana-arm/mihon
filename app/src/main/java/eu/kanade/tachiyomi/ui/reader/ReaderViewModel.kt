@@ -1071,7 +1071,7 @@ class ReaderViewModel(
     /**
      * Sets the image of the selected page as cover and notifies the UI of the result.
      */
-    fun setAsCover() {
+    fun setAsCover(croppedImage: ByteArray? = null) {
         val page = (state.value.dialog as? Dialog.PageActions)?.page
         if (page?.status != Page.State.Ready) return
         val manga = manga ?: return
@@ -1080,7 +1080,8 @@ class ReaderViewModel(
         viewModelScope.launch {
             val result = appScope.async {
                 try {
-                    manga.editCover(coverManager, stream(), updateManga, coverCache)
+                    val image = croppedImage?.inputStream() ?: stream()
+                    manga.editCover(coverManager, image, updateManga, coverCache)
                     if (manga.isLocal() || manga.favorite) {
                         SetAsCoverResult.Success
                     } else {
