@@ -82,8 +82,8 @@ fun GlobalSearchScreen(
             )
         },
     ) { paddingValues ->
-        // Genre, author, illustrator and source results are one merged grid, like Home
-        if (gridPrefix != null) {
+        // Every search, titles included, is one merged grid like Home
+        if (state.items.isNotEmpty()) {
             GenreGridContent(
                 items = state.items,
                 onlySource = query.removePrefix(SOURCE_PREFIX).takeIf { gridPrefix == SOURCE_PREFIX },
