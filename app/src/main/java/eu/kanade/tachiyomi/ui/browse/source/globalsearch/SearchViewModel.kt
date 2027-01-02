@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.Filter
+import eu.kanade.tachiyomi.source.model.FilterList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -164,10 +166,20 @@ abstract class SearchViewModel(
 
                     try {
                         val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
+                            if (query.startsWith(GENRE_PREFIX)) {
+                                // Search by the source's own genre filter, not by title
+                                val filters = source.getFilterList()
+                                if (filters.selectGenre(query.removePrefix(GENRE_PREFIX).trim())) {
+                                    source.getSearchManga(1, "", filters)
+                                } else {
+                                    null
+                                }
+                            } else {
+                                source.getSearchManga(1, query, source.getFilterList())
+                            }
                         }
 
-                        val titles = page.mangas
+                        val titles = page?.mangas.orEmpty()
                             .map { it.toDomainManga(source.id) }
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
@@ -184,6 +196,31 @@ abstract class SearchViewModel(
             }
                 .awaitAll()
         }
+    }
+
+    /** Turns on the filter named [genre]. Returns false if the source has none. */
+    private fun FilterList.selectGenre(genre: String): Boolean {
+        for (filter in this) {
+            if (filter is Filter.Group<*>) {
+                for (child in filter.state) {
+                    if (child is Filter.CheckBox && child.name.equals(genre, ignoreCase = true)) {
+                        child.state = true
+                        return true
+                    }
+                    if (child is Filter.TriState && child.name.equals(genre, ignoreCase = true)) {
+                        child.state = Filter.TriState.STATE_INCLUDE
+                        return true
+                    }
+                }
+            } else if (filter is Filter.Select<*>) {
+                val index = filter.values.indexOfFirst { it.toString().equals(genre, ignoreCase = true) }
+                if (index != -1) {
+                    filter.state = index
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private fun updateItems(items: Map<Source, SearchItemResult>) {
@@ -239,6 +276,8 @@ abstract class SearchViewModel(
         data class Migrate(val target: Manga, val current: Manga) : Dialog
     }
 }
+
+const val GENRE_PREFIX = "genre:"
 
 enum class SourceFilter {
     All,
