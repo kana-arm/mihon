@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -69,7 +68,6 @@ import coil3.request.crossfade
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.utils.getUnescapedTextInNode
-import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.util.icon
 import eu.kanade.presentation.util.labelRes
 import eu.kanade.tachiyomi.R
@@ -281,27 +279,6 @@ fun ExpandableMangaDescription(
                     .animateContentSize(animationSpec = spring())
                     .fillMaxWidth(),
             ) {
-                var showMenu by remember { mutableStateOf(false) }
-                var tagSelected by remember { mutableStateOf("") }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(MR.strings.action_search)) },
-                        onClick = {
-                            onTagSearch(tagSelected)
-                            showMenu = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(MR.strings.action_copy_to_clipboard)) },
-                        onClick = {
-                            onCopyTagToClipboard(tagSelected)
-                            showMenu = false
-                        },
-                    )
-                }
                 // Every tag is 1/5 of the row wide, starting from the left
                 BoxWithConstraints(
                     modifier = Modifier
@@ -322,10 +299,7 @@ fun ExpandableMangaDescription(
                                     .width(tagWidth)
                                     .height(40.dp),
                                 text = it,
-                                onClick = {
-                                    tagSelected = it
-                                    showMenu = true
-                                },
+                                onClick = { onTagSearch(it) },
                             )
                         }
                     }
