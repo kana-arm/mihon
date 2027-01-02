@@ -10,10 +10,12 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -165,11 +167,13 @@ abstract class SearchViewModel(
                     }
 
                     try {
+                        var genreFilters: FilterList? = null
                         val page = withContext(coroutineDispatcher) {
                             if (query.startsWith(GENRE_PREFIX)) {
                                 // Search by the source's own genre filter, not by title
                                 val filters = source.getFilterList()
                                 if (filters.selectGenre(query.removePrefix(GENRE_PREFIX).trim())) {
+                                    genreFilters = filters
                                     source.getSearchManga(1, "", filters)
                                 } else {
                                     null
@@ -187,6 +191,12 @@ abstract class SearchViewModel(
                         if (isActive) {
                             updateItem(source, SearchItemResult.Success(titles))
                         }
+
+                        // Genre results keep filling in, page after page
+                        val filters = genreFilters
+                        if (filters != null && page != null) {
+                            loadNextPages(source, filters, titles, page.hasNextPage)
+                        }
                     } catch (e: Exception) {
                         if (isActive) {
                             updateItem(source, SearchItemResult.Error(e))
@@ -195,6 +205,37 @@ abstract class SearchViewModel(
                 }
             }
                 .awaitAll()
+        }
+    }
+
+    private suspend fun loadNextPages(
+        source: Source,
+        filters: FilterList,
+        firstTitles: List<Manga>,
+        hasNextPage: Boolean,
+    ) {
+        var titles = firstTitles
+        var hasNext = hasNextPage
+        var number = 1
+        while (hasNext) {
+            number++
+            // Short pause so sites don't block us for asking too fast
+            delay(500)
+            // A failing page keeps the results already shown
+            val next = try {
+                withContext(coroutineDispatcher) { source.getSearchManga(number, "", filters) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return
+            }
+            val more = networkToLocalManga(next.mangas.map { it.toDomainManga(source.id) })
+            val combined = (titles + more).distinctBy { it.url }
+            // Some sources repeat the last page forever
+            if (combined.size == titles.size) return
+            titles = combined
+            hasNext = next.hasNextPage
+            updateItem(source, SearchItemResult.Success(titles))
         }
     }
 
