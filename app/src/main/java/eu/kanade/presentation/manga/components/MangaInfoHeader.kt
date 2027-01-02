@@ -452,64 +452,66 @@ private fun ColumnScope.MangaContentInfo(
 
     Spacer(modifier = Modifier.height(2.dp))
 
-    Row(
+    FlowRow(
         modifier = Modifier.secondaryItemAlpha(),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
-        Icon(
-            imageVector = MaterialSymbols.Rounded.Person,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = author?.takeIf { it.isNotBlank() }
-                ?: stringResource(MR.strings.unknown_author),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier
-                .clickableNoIndication(
-                    onLongClick = {
-                        if (!author.isNullOrBlank()) {
-                            context.copyToClipboard(
-                                author,
-                                author,
-                            )
-                        }
-                    },
-                    onClick = { if (!author.isNullOrBlank()) doSearch(author, true) },
-                ),
-            textAlign = textAlign,
-        )
-    }
-
-    if (!artist.isNullOrBlank() && author != artist) {
         Row(
-            modifier = Modifier.secondaryItemAlpha(),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = MaterialSymbols.RoundedFilled.Brush,
+                imageVector = MaterialSymbols.Rounded.Person,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = artist,
+                text = author?.takeIf { it.isNotBlank() }
+                    ?: stringResource(MR.strings.unknown_author),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier
                     .clickableNoIndication(
-                        onLongClick = { context.copyToClipboard(artist, artist) },
-                        onClick = { doSearch(artist, true) },
+                        onLongClick = {
+                            if (!author.isNullOrBlank()) {
+                                context.copyToClipboard(
+                                    author,
+                                    author,
+                                )
+                            }
+                        },
+                        onClick = { if (!author.isNullOrBlank()) doSearch(author, true) },
                     ),
                 textAlign = textAlign,
             )
+        }
+
+        if (!artist.isNullOrBlank() && author != artist) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = MaterialSymbols.RoundedFilled.Brush,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = artist,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier
+                        .clickableNoIndication(
+                            onLongClick = { context.copyToClipboard(artist, artist) },
+                            onClick = { doSearch(artist, true) },
+                        ),
+                    textAlign = textAlign,
+                )
+            }
         }
     }
 
     Spacer(modifier = Modifier.height(2.dp))
 
     Row(
-        modifier = Modifier.secondaryItemAlpha(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -518,10 +520,12 @@ private fun ColumnScope.MangaContentInfo(
             modifier = Modifier
                 .padding(end = 4.dp)
                 .size(16.dp),
+            tint = MaterialTheme.colorScheme.primary,
         )
         ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
             Text(
                 text = stringResource(status.labelRes),
+                color = MaterialTheme.colorScheme.primary,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
             )
@@ -538,7 +542,7 @@ private fun ColumnScope.MangaContentInfo(
             }
             Text(
                 text = sourceName,
-                modifier = Modifier.clickableNoIndication {
+                modifier = Modifier.secondaryItemAlpha().clickableNoIndication {
                     doSearch(source.query(), false)
                 },
                 overflow = TextOverflow.Ellipsis,
