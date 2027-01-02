@@ -5,20 +5,20 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,18 +39,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -57,6 +63,7 @@ import coil3.toBitmap
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -184,18 +191,19 @@ private fun GalleryColorPicker(
     val indonesian = LocalConfiguration.current.locales[0].language in listOf("in", "id")
     var uri by remember { mutableStateOf<Uri?>(null) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var forAccent by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) uri = it }
+    var showPicker by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        if (it != null) {
+            if (it != uri) bitmap = null
+            uri = it
+            showPicker = true
+        }
+    }
 
     LaunchedEffect(uri) {
         val source = uri ?: return@LaunchedEffect
-        val request = ImageRequest.Builder(context).data(source).size(600).allowHardware(false).build()
+        val request = ImageRequest.Builder(context).data(source).size(1600).allowHardware(false).build()
         bitmap = context.imageLoader.execute(request).image?.toBitmap()
-    }
-
-    fun pick(color: Int) {
-        val hex = "%06X".format(color and 0xFFFFFF)
-        if (forAccent) onPickAccent(hex) else onPickMain(hex)
     }
 
     TextButton(onClick = { picker.launch("image/*") }) {
@@ -203,39 +211,144 @@ private fun GalleryColorPicker(
     }
 
     val image = bitmap ?: return
-    Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-        FilterChip(
-            selected = !forAccent,
-            onClick = { forAccent = false },
-            label = { Text(stringResource(MR.strings.theme_custom_main)) },
-        )
-        FilterChip(
-            selected = forAccent,
-            onClick = { forAccent = true },
-            label = { Text(stringResource(MR.strings.theme_custom_accent)) },
+    if (showPicker) {
+        ImageColorPickerDialog(
+            image = image,
+            indonesian = indonesian,
+            onPickMain = onPickMain,
+            onPickAccent = onPickAccent,
+            onDismissRequest = { showPicker = false },
         )
     }
-    // Tap anywhere on the picture to take that color
+}
+
+/** Full screen eyedropper: drag to move the cursor, pinch to zoom, tap to jump. */
+@Composable
+private fun ImageColorPickerDialog(
+    image: Bitmap,
+    indonesian: Boolean,
+    onPickMain: (String) -> Unit,
+    onPickAccent: (String) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    var forAccent by remember { mutableStateOf(false) }
+    var zoom by remember(image) { mutableFloatStateOf(1f) }
+    // Cursor position in image pixels
+    var cursor by remember(image) { mutableStateOf(Offset(image.width / 2f, image.height / 2f)) }
     val preview = remember(image) { image.asImageBitmap() }
-    Image(
-        bitmap = preview,
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        modifier = Modifier
-            .heightIn(max = 240.dp)
-            .aspectRatio(image.width.toFloat() / image.height)
-            .pointerInput(image, forAccent) {
-                detectTapGestures { position ->
-                    val x = (position.x / size.width * image.width).toInt().coerceIn(0, image.width - 1)
-                    val y = (position.y / size.height * image.height).toInt().coerceIn(0, image.height - 1)
-                    pick(image.getPixel(x, y))
-                }
-            },
-    )
     val swatches = remember(image) { dominantColors(image) }
-    Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-        swatches.forEach { color ->
-            Box(Modifier.size(36.dp).background(Color(color), CircleShape).clickable { pick(color) })
+    val color = image.getPixel(
+        cursor.x.toInt().coerceIn(0, image.width - 1),
+        cursor.y.toInt().coerceIn(0, image.height - 1),
+    )
+
+    fun pick(value: Int) {
+        val hex = "%06X".format(value and 0xFFFFFF)
+        if (forAccent) onPickAccent(hex) else onPickMain(hex)
+    }
+
+    fun scaleFor(view: Size) = minOf(view.width / image.width, view.height / image.height) * zoom
+
+    // Centers the picture, and follows the cursor once it is bigger than the screen
+    fun originFor(view: Size): Offset {
+        val scale = scaleFor(view)
+        fun axis(room: Float, drawn: Float, at: Float) =
+            if (drawn <= room) (room - drawn) / 2 else (room / 2 - at * scale).coerceIn(room - drawn, 0f)
+        return Offset(
+            axis(view.width, image.width * scale, cursor.x),
+            axis(view.height, image.height * scale, cursor.y),
+        )
+    }
+
+    fun moveTo(target: Offset) {
+        cursor = Offset(
+            target.x.coerceIn(0f, image.width - 1f),
+            target.y.coerceIn(0f, image.height - 1f),
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(MaterialTheme.padding.small),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                    FilterChip(
+                        selected = !forAccent,
+                        onClick = { forAccent = false },
+                        label = { Text(stringResource(MR.strings.theme_custom_main)) },
+                    )
+                    FilterChip(
+                        selected = forAccent,
+                        onClick = { forAccent = true },
+                        label = { Text(stringResource(MR.strings.theme_custom_accent)) },
+                    )
+                }
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clipToBounds()
+                        .pointerInput(image) {
+                            detectTapGestures { position ->
+                                val view = Size(size.width.toFloat(), size.height.toFloat())
+                                moveTo((position - originFor(view)) / scaleFor(view))
+                            }
+                        }
+                        .pointerInput(image) {
+                            detectTransformGestures { _, pan, change, _ ->
+                                zoom = (zoom * change).coerceIn(1f, 12f)
+                                // The cursor moves with the finger without being hidden under it
+                                val view = Size(size.width.toFloat(), size.height.toFloat())
+                                moveTo(cursor + pan / scaleFor(view))
+                            }
+                        },
+                ) {
+                    val scale = scaleFor(size)
+                    val origin = originFor(size)
+                    drawImage(
+                        image = preview,
+                        dstOffset = IntOffset(origin.x.roundToInt(), origin.y.roundToInt()),
+                        dstSize = IntSize((image.width * scale).roundToInt(), (image.height * scale).roundToInt()),
+                        filterQuality = FilterQuality.None,
+                    )
+                    val point = origin + cursor * scale
+                    val ring = 20.dp.toPx()
+                    drawCircle(Color.Black, ring, point, style = Stroke(4.dp.toPx()))
+                    drawCircle(Color.White, ring, point, style = Stroke(2.dp.toPx()))
+                    val arm = 6.dp.toPx()
+                    drawLine(Color.White, point - Offset(arm, 0f), point + Offset(arm, 0f), 1.dp.toPx())
+                    drawLine(Color.White, point - Offset(0f, arm), point + Offset(0f, arm), 1.dp.toPx())
+                    // Big preview bubble, above the cursor unless there is no room
+                    val lift = 76.dp.toPx()
+                    val bubble = point + Offset(0f, if (point.y > lift + 36.dp.toPx()) -lift else lift)
+                    drawCircle(Color(color), 34.dp.toPx(), bubble)
+                    drawCircle(Color.White, 34.dp.toPx(), bubble, style = Stroke(3.dp.toPx()))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                    swatches.forEach { swatch ->
+                        Box(Modifier.size(44.dp).background(Color(swatch), CircleShape).clickable { pick(swatch) })
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    Box(Modifier.size(36.dp).background(Color(color), CircleShape))
+                    Text(text = "#%06X".format(color and 0xFFFFFF), modifier = Modifier.weight(1f))
+                    TextButton(onClick = { pick(color) }) {
+                        Text(if (indonesian) "Pakai warna" else "Use color")
+                    }
+                    TextButton(onClick = onDismissRequest) {
+                        Text(stringResource(MR.strings.action_ok))
+                    }
+                }
+            }
         }
     }
 }
