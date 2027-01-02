@@ -925,4 +925,7 @@
     <string name="pref_custom_font_invalid">File font tidak valid</string>
     <string name="chapter_list">Daftar bab</string>
     <string name="action_select">Pilih</string>
+    <string name="label_home">Beranda</string>
+    <string name="action_load_more">Muat lagi</string>
+    <string name="action_open">Buka</string>
 </resources>
