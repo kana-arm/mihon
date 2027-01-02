@@ -6,12 +6,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -72,8 +73,13 @@ import eu.kanade.presentation.util.icon
 import eu.kanade.presentation.util.labelRes
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.PERSON_PREFIX
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SOURCE_PREFIX
 import eu.kanade.tachiyomi.util.lang.toLocalDate
+import eu.kanade.tachiyomi.util.localizedGenre
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kotlin.math.roundToInt
+import kotlin.time.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import mihon.app.di.appGraph
@@ -101,8 +107,6 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.clickableNoIndication
 import tachiyomi.presentation.core.util.secondaryItemAlpha
-import kotlin.math.roundToInt
-import kotlin.time.Clock
 
 @Composable
 fun MangaInfoBox(
@@ -298,7 +302,8 @@ fun ExpandableMangaDescription(
                                 modifier = DefaultTagChipModifier
                                     .width(tagWidth)
                                     .height(40.dp),
-                                text = it,
+                                text = localizedGenre(it, LocalConfiguration.current.locales[0].language),
+                                // Search with the source's own spelling
                                 onClick = { onTagSearch(it) },
                             )
                         }
@@ -389,6 +394,28 @@ private fun MangaAndSourceTitlesSmall(
     }
 }
 
+/** Names separated by commas are different people, each searchable on its own. */
+@Composable
+private fun PeopleNames(
+    names: String,
+    doSearch: (query: String, global: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val people = names.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    FlowRow(horizontalArrangement = Arrangement.Center) {
+        people.forEachIndexed { index, name ->
+            Text(
+                text = if (index < people.lastIndex) "$name, " else name,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.clickableNoIndication(
+                    onLongClick = { context.copyToClipboard(name, name) },
+                    onClick = { doSearch(PERSON_PREFIX + name, true) },
+                ),
+            )
+        }
+    }
+}
+
 @Composable
 private fun ColumnScope.MangaContentInfo(
     title: String,
@@ -434,24 +461,15 @@ private fun ColumnScope.MangaContentInfo(
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
-            Text(
-                text = author?.takeIf { it.isNotBlank() }
-                    ?: stringResource(MR.strings.unknown_author),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier
-                    .clickableNoIndication(
-                        onLongClick = {
-                            if (!author.isNullOrBlank()) {
-                                context.copyToClipboard(
-                                    author,
-                                    author,
-                                )
-                            }
-                        },
-                        onClick = { if (!author.isNullOrBlank()) doSearch(author, true) },
-                    ),
-                textAlign = textAlign,
-            )
+            if (author.isNullOrBlank()) {
+                Text(
+                    text = stringResource(MR.strings.unknown_author),
+                    style = MaterialTheme.typography.titleSmall,
+                    textAlign = textAlign,
+                )
+            } else {
+                PeopleNames(author, doSearch)
+            }
         }
 
         if (!artist.isNullOrBlank() && author != artist) {
@@ -464,16 +482,7 @@ private fun ColumnScope.MangaContentInfo(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Text(
-                    text = artist,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier
-                        .clickableNoIndication(
-                            onLongClick = { context.copyToClipboard(artist, artist) },
-                            onClick = { doSearch(artist, true) },
-                        ),
-                    textAlign = textAlign,
-                )
+                PeopleNames(artist, doSearch)
             }
         }
     }
@@ -512,7 +521,7 @@ private fun ColumnScope.MangaContentInfo(
             Text(
                 text = sourceName,
                 modifier = Modifier.secondaryItemAlpha().clickableNoIndication {
-                    doSearch(source.query(), false)
+                    doSearch(SOURCE_PREFIX + source.name, true)
                 },
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
@@ -521,7 +530,6 @@ private fun ColumnScope.MangaContentInfo(
     }
 }
 
-private fun Source.query(): String = """src:"$name" lang:$legacyLang""".takeIf { name.isNotBlank() } ?: "srcid:$id"
 
 @Composable
 private fun descriptionAnnotator(loadImages: Boolean, linkStyle: SpanStyle) = remember(loadImages, linkStyle) {
