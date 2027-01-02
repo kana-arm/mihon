@@ -1,5 +1,12 @@
 package eu.kanade.tachiyomi.ui.browse.source
 
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.model.LibraryDisplayMode
+import eu.kanade.presentation.library.components.MangaListItem
+import eu.kanade.presentation.library.components.MangaCompactGridItem
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.RowScope
+import android.content.res.Configuration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,10 +89,16 @@ class CombinedViewModel(
     private val sourcePreferences: SourcePreferences,
     private val sourceManager: SourceManager,
     private val networkToLocalManga: NetworkToLocalManga,
+    libraryPreferences: LibraryPreferences,
 ) : ViewModel() {
 
     val state: StateFlow<CombinedState>
         field = MutableStateFlow(CombinedState())
+
+    // Same grid settings as the library
+    val displayMode = libraryPreferences.displayMode
+    val portraitColumns = libraryPreferences.portraitColumns
+    val landscapeColumns = libraryPreferences.landscapeColumns
 
     private var job: Job? = null
     private var page = 1
@@ -187,6 +200,12 @@ fun CombinedScreen() {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var sheetKey by remember { mutableStateOf<String?>(null) }
 
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columnsPreference = if (isLandscape) viewModel.landscapeColumns else viewModel.portraitColumns
+    val columns by columnsPreference.changes().collectAsStateWithLifecycle(columnsPreference.get())
+    val displayMode by viewModel.displayMode.changes().collectAsStateWithLifecycle(viewModel.displayMode.get())
+    val isList = displayMode == LibraryDisplayMode.List
+
     fun chosen(title: CombinedTitle) =
         title.entries.firstOrNull { it.source.id == state.chosenSources[title.key] } ?: title.entries.first()
 
@@ -202,7 +221,11 @@ fun CombinedScreen() {
         },
     ) { contentPadding ->
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(110.dp),
+            columns = when {
+                isList -> GridCells.Fixed(1)
+                columns == 0 -> GridCells.Adaptive(128.dp)
+                else -> GridCells.Fixed(columns)
+            },
             contentPadding = PaddingValues(
                 start = 8.dp,
                 end = 8.dp,
@@ -214,28 +237,49 @@ fun CombinedScreen() {
         ) {
             items(state.titles, key = { it.key }) { title ->
                 val manga = chosen(title).manga
-                MangaComfortableGridItem(
-                    title = manga.title,
-                    coverData = MangaCover(
-                        mangaId = manga.id,
-                        sourceId = manga.source,
-                        isMangaFavorite = manga.favorite,
-                        url = manga.thumbnailUrl,
-                        lastModified = manga.coverLastModified,
-                    ),
-                    coverBadgeEnd = {
-                        Badge(
-                            text = if (title.entries.size > 1) {
-                                "${title.entries.size} ▾"
-                            } else {
-                                title.entries.first().source.name
-                            },
-                            modifier = Modifier.clickable { sheetKey = title.key },
-                        )
-                    },
-                    onClick = { navigator.push(MangaRoute(manga.id, true)) },
-                    onLongClick = { sheetKey = title.key },
+                val coverData = MangaCover(
+                    mangaId = manga.id,
+                    sourceId = manga.source,
+                    isMangaFavorite = manga.favorite,
+                    url = manga.thumbnailUrl,
+                    lastModified = manga.coverLastModified,
                 )
+                val badge: @Composable RowScope.() -> Unit = {
+                    Badge(
+                        text = if (title.entries.size > 1) {
+                            "${title.entries.size} ▾"
+                        } else {
+                            title.entries.first().source.name
+                        },
+                        modifier = Modifier.clickable { sheetKey = title.key },
+                    )
+                }
+                val onClick: () -> Unit = { navigator.push(MangaRoute(manga.id, true)) }
+                val onLongClick: () -> Unit = { sheetKey = title.key }
+
+                when (displayMode) {
+                    LibraryDisplayMode.List -> MangaListItem(
+                        coverData = coverData,
+                        title = manga.title,
+                        badge = badge,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                    LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> MangaCompactGridItem(
+                        coverData = coverData,
+                        title = manga.title.takeIf { displayMode == LibraryDisplayMode.CompactGrid },
+                        coverBadgeEnd = badge,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                    LibraryDisplayMode.ComfortableGrid -> MangaComfortableGridItem(
+                        coverData = coverData,
+                        title = manga.title,
+                        coverBadgeEnd = badge,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(modifier = Modifier.fillMaxWidth()) {
