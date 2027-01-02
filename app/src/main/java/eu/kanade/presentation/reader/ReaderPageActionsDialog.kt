@@ -3,10 +3,8 @@ package eu.kanade.presentation.reader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,15 +22,18 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ActionButton
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import java.io.InputStream
 
 @Composable
 fun ReaderPageActionsDialog(
     onDismissRequest: () -> Unit,
-    onSetAsCover: () -> Unit,
+    imageStream: (() -> InputStream)?,
+    canSetCover: Boolean,
+    onSetAsCover: (ByteArray?) -> Unit,
     onShare: (Boolean) -> Unit,
     onSave: () -> Unit,
 ) {
-    var showSetCoverDialog by remember { mutableStateOf(false) }
+    var showCropDialog by remember { mutableStateOf(false) }
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Row(
@@ -43,7 +44,14 @@ fun ReaderPageActionsDialog(
                 modifier = Modifier.weight(1f),
                 title = stringResource(MR.strings.set_as_cover),
                 icon = MaterialSymbols.Rounded.Photo,
-                onClick = { showSetCoverDialog = true },
+                onClick = {
+                    // Without a library entry, skip cropping so the "add to library" message shows
+                    if (canSetCover && imageStream != null) {
+                        showCropDialog = true
+                    } else {
+                        onSetAsCover(null)
+                    }
+                },
             )
             ActionButton(
                 modifier = Modifier.weight(1f),
@@ -75,36 +83,14 @@ fun ReaderPageActionsDialog(
         }
     }
 
-    if (showSetCoverDialog) {
-        SetCoverDialog(
+    if (showCropDialog && imageStream != null) {
+        CoverCropDialog(
+            imageStream = imageStream,
             onConfirm = {
-                onSetAsCover()
-                showSetCoverDialog = false
+                onSetAsCover(it)
+                showCropDialog = false
             },
-            onDismiss = { showSetCoverDialog = false },
+            onDismissRequest = { showCropDialog = false },
         )
     }
-}
-
-@Composable
-private fun SetCoverDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        text = {
-            Text(stringResource(MR.strings.confirm_set_image_as_cover))
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(MR.strings.action_ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(MR.strings.action_cancel))
-            }
-        },
-        onDismissRequest = onDismiss,
-    )
 }
