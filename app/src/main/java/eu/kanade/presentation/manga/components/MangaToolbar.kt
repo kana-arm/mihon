@@ -3,6 +3,7 @@ package eu.kanade.presentation.manga.components
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,9 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
+
+/** Extra action shown next to download, for switching to another source. */
+val LocalSourceSwitchAction = compositionLocalOf<AppBar.Action?> { null }
 
 @Composable
 fun MangaToolbar(
@@ -49,6 +53,7 @@ fun MangaToolbar(
     modifier: Modifier = Modifier,
 ) {
     val isActionMode = actionModeCounter > 0
+    val sourceSwitchAction = LocalSourceSwitchAction.current
     AppBar(
         titleContent = {
             if (isActionMode) {
@@ -93,6 +98,7 @@ fun MangaToolbar(
                         )
                         return@buildList
                     }
+                    sourceSwitchAction?.let { add(it) }
                     if (onClickDownload != null) {
                         add(
                             AppBar.Action(
