@@ -1119,4 +1119,7 @@
     <string name="pref_custom_font_invalid">Invalid font file</string>
     <string name="chapter_list">Chapter list</string>
     <string name="action_select">Select</string>
+    <string name="label_home">Home</string>
+    <string name="action_load_more">Load more</string>
+    <string name="action_open">Open</string>
 </resources>
