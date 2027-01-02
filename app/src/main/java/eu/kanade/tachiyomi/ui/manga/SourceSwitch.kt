@@ -2,8 +2,11 @@ package eu.kanade.tachiyomi.ui.manga
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,8 +39,12 @@ import kotlinx.coroutines.launch
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.domain.manga.model.toDomainManga
+import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.SwapCalls
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.interactor.UpdateChapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.legacyLang
@@ -49,7 +57,7 @@ private val NOT_ALPHANUMERIC = Regex("[^\\p{L}\\p{N}]")
 
 private fun String.titleKey() = lowercase().replace(NOT_ALPHANUMERIC, "")
 
-data class SourceMatch(val source: Source, val mangaId: Long, val title: String)
+data class SourceMatch(val source: Source, val manga: Manga)
 
 /** Looks for the same title in the other enabled sources. */
 @Inject
@@ -59,12 +67,48 @@ class SourceSwitchViewModel(
     private val sourcePreferences: SourcePreferences,
     private val sourceManager: SourceManager,
     private val networkToLocalManga: NetworkToLocalManga,
+    private val updateMangaFromRemote: UpdateMangaFromRemote,
+    private val getChaptersByMangaId: GetChaptersByMangaId,
+    private val updateChapter: UpdateChapter,
 ) : ViewModel() {
 
     val matches: StateFlow<List<SourceMatch>>
         field = MutableStateFlow(emptyList<SourceMatch>())
 
     private var searchedId: Long? = null
+
+    val switching: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    /** Marks the chapters already read in [current] as read in the other source, then calls [onDone]. */
+    fun switchTo(current: Manga, match: SourceMatch, onDone: () -> Unit) {
+        if (switching.value) return
+        switching.update { true }
+        viewModelScope.launch {
+            try {
+                // The old chapters are local, so this works even when the old source is down
+                val readNumbers = getChaptersByMangaId.await(current.id)
+                    .filter { it.read && it.chapterNumber >= 0 }
+                    .mapTo(HashSet()) { it.chapterNumber }
+                updateMangaFromRemote(
+                    source = match.source,
+                    manga = match.manga,
+                    updateDetails = true,
+                    updateChapters = true,
+                    manualFetch = false,
+                ).getOrThrow()
+                val updates = getChaptersByMangaId.await(match.manga.id)
+                    .filter { !it.read && it.chapterNumber in readNumbers }
+                    .map { ChapterUpdate(it.id) { read = true } }
+                updateChapter.awaitAll(updates)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // Still open the other source, its page reports the error
+            }
+            switching.update { false }
+            onDone()
+        }
+    }
 
     fun find(manga: Manga) {
         if (searchedId == manga.id) return
@@ -91,7 +135,7 @@ class SourceSwitchViewModel(
                                 ?: return@launch
                             val local = networkToLocalManga(listOf(found)).first()
                             if (searchedId == manga.id) {
-                                matches.update { it + SourceMatch(source, local.id, local.title) }
+                                matches.update { it + SourceMatch(source, local) }
                             }
                         } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -111,6 +155,7 @@ fun rememberSourceSwitchAction(manga: Manga, currentSource: Source): AppBar.Acti
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<SourceSwitchViewModel>(key = "source_switch_${manga.id}")
     val matches by viewModel.matches.collectAsStateWithLifecycle()
+    val switching by viewModel.switching.collectAsStateWithLifecycle()
     var showSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(manga.id) { viewModel.find(manga) }
@@ -120,19 +165,25 @@ fun rememberSourceSwitchAction(manga: Manga, currentSource: Source): AppBar.Acti
     if (showSheet) {
         AdaptiveSheet(onDismissRequest = { showSheet = false }) {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                if (switching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 ListItem(
+                    // Follow the sheet color instead of painting a darker block
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(text = currentSource.name) },
                     supportingContent = { Text(text = manga.title) },
                     leadingContent = { RadioButton(selected = true, onClick = null) },
                 )
                 matches.sortedBy { it.source.name.lowercase() }.forEach { match ->
                     ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         headlineContent = { Text(text = match.source.name) },
-                        supportingContent = { Text(text = match.title) },
+                        supportingContent = { Text(text = match.manga.title) },
                         leadingContent = { RadioButton(selected = false, onClick = null) },
                         modifier = Modifier.clickable {
-                            showSheet = false
-                            navigator.replace(MangaRoute(match.mangaId, true))
+                            viewModel.switchTo(manga, match) {
+                                showSheet = false
+                                navigator.replace(MangaRoute(match.manga.id, true))
+                            }
                         },
                     )
                 }
