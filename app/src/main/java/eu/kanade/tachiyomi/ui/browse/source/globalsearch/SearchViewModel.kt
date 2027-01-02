@@ -10,6 +10,8 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.util.isSameGenre
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -167,21 +169,42 @@ abstract class SearchViewModel(
                     }
 
                     try {
-                        var genreFilters: FilterList? = null
-                        val page = withContext(coroutineDispatcher) {
-                            if (query.startsWith(GENRE_PREFIX)) {
+                        // Builds the request for one page, or null if this source can't answer
+                        var fetch: (suspend (Int) -> MangasPage)? = null
+                        var maxPages = 1
+                        when {
+                            query.startsWith(GENRE_PREFIX) -> {
                                 // Search by the source's own genre filter, not by title
                                 val filters = source.getFilterList()
                                 if (filters.selectGenre(query.removePrefix(GENRE_PREFIX).trim())) {
-                                    genreFilters = filters
-                                    source.getSearchManga(1, "", filters)
-                                } else {
-                                    null
+                                    fetch = { source.getSearchManga(it, "", filters) }
+                                    maxPages = Int.MAX_VALUE
                                 }
-                            } else {
-                                source.getSearchManga(1, query, source.getFilterList())
                             }
+                            query.startsWith(PERSON_PREFIX) -> {
+                                val name = query.removePrefix(PERSON_PREFIX).trim()
+                                val filters = source.getFilterList()
+                                val field = filters.filterIsInstance<Filter.Text>()
+                                    .firstOrNull { filter -> AUTHOR_FIELD.containsMatchIn(filter.name) }
+                                if (field != null) {
+                                    field.state = name
+                                    fetch = { source.getSearchManga(it, "", filters) }
+                                    maxPages = Int.MAX_VALUE
+                                } else {
+                                    fetch = { source.getSearchManga(it, name, filters) }
+                                }
+                            }
+                            query.startsWith(SOURCE_PREFIX) -> {
+                                fetch = { source.getPopularManga(it) }
+                                // Other sources only need enough to spot the same titles
+                                val chosen = source.name == query.removePrefix(SOURCE_PREFIX)
+                                maxPages = if (chosen) Int.MAX_VALUE else 5
+                            }
+                            else -> fetch = { source.getSearchManga(it, query, source.getFilterList()) }
                         }
+
+                        val request = fetch
+                        val page = request?.let { withContext(coroutineDispatcher) { it(1) } }
 
                         val titles = page?.mangas.orEmpty()
                             .map { it.toDomainManga(source.id) }
@@ -192,10 +215,9 @@ abstract class SearchViewModel(
                             updateItem(source, SearchItemResult.Success(titles))
                         }
 
-                        // Genre results keep filling in, page after page
-                        val filters = genreFilters
-                        if (filters != null && page != null) {
-                            loadNextPages(source, filters, titles, page.hasNextPage)
+                        // Grid results keep filling in, page after page
+                        if (request != null && page != null) {
+                            loadNextPages(source, titles, page.hasNextPage, maxPages, request)
                         }
                     } catch (e: Exception) {
                         if (isActive) {
@@ -210,20 +232,21 @@ abstract class SearchViewModel(
 
     private suspend fun loadNextPages(
         source: Source,
-        filters: FilterList,
         firstTitles: List<Manga>,
         hasNextPage: Boolean,
+        maxPages: Int,
+        fetch: suspend (Int) -> MangasPage,
     ) {
         var titles = firstTitles
         var hasNext = hasNextPage
         var number = 1
-        while (hasNext) {
+        while (hasNext && number < maxPages) {
             number++
             // Short pause so sites don't block us for asking too fast
             delay(500)
             // A failing page keeps the results already shown
             val next = try {
-                withContext(coroutineDispatcher) { source.getSearchManga(number, "", filters) }
+                withContext(coroutineDispatcher) { fetch(number) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -244,17 +267,17 @@ abstract class SearchViewModel(
         for (filter in this) {
             if (filter is Filter.Group<*>) {
                 for (child in filter.state) {
-                    if (child is Filter.CheckBox && child.name.equals(genre, ignoreCase = true)) {
+                    if (child is Filter.CheckBox && isSameGenre(child.name, genre)) {
                         child.state = true
                         return true
                     }
-                    if (child is Filter.TriState && child.name.equals(genre, ignoreCase = true)) {
+                    if (child is Filter.TriState && isSameGenre(child.name, genre)) {
                         child.state = Filter.TriState.STATE_INCLUDE
                         return true
                     }
                 }
             } else if (filter is Filter.Select<*>) {
-                val index = filter.values.indexOfFirst { it.toString().equals(genre, ignoreCase = true) }
+                val index = filter.values.indexOfFirst { isSameGenre(it.toString(), genre) }
                 if (index != -1) {
                     filter.state = index
                     return true
@@ -319,6 +342,10 @@ abstract class SearchViewModel(
 }
 
 const val GENRE_PREFIX = "genre:"
+const val PERSON_PREFIX = "person:"
+const val SOURCE_PREFIX = "source:"
+
+private val AUTHOR_FIELD = Regex("author|artist|penulis|pengarang|ilustrator", RegexOption.IGNORE_CASE)
 
 enum class SourceFilter {
     All,
